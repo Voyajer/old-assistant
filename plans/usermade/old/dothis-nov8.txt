@@ -1,0 +1,93 @@
+000. Everything here should be made to work with multi agent system that will be implemented.
+
+0. Implement a multi-agent (character) system (inspired by sillytavern).
+
+1. remove references to task items from previous work. (ex. "How the agent loop behaves: step budget, timeouts, and autonomous mode (item 23)." in settings)
+
+2. thinking still doesn't show up as a collapsed chat bubble like it is supposed to by default. (also the thinking tab still shows up when it shouldn't by default)
+
+3. add a reset to default settings button in the settings that will fully reset the whole program to how it would look during a brand new install with confirmation of what will happen.
+
+4. In the chat pane, once it scrolls past the height of the pane the chat still doesn't auto-scroll. (maybe caused by the Thinking... popup on send? it changes the size of the scrollable area.)
+
+5. more MCP tools: a file_read tool for the assistant to load supported files into the chat window similar to how the user can. also a timer tool that can schedule named countdowns and reminders, can list current timers and their time remaining, recurring timers, tie to tasks, have persistence, or cancel specific ones. (have it automatically trigger the assistant again if the chat is idle or queue it automatically if the assistant is busy with another request.). also screenshot_region — capture a specific area/window, not the full 7680×2160 (huge context savings). also summarize_chat — compress an old chat into a short digest before rotation (have the assistant do this).
+
+6. drag and drop files into the chat window or text box for attachments.
+
+7. the character tab seems to not have the ability to scroll and the content is significantly taller than the window. (verify for all tabs that they should have some sort of scrollbar capability so that even low resolution monitors function correctly.) (also the scroll bars aren't themed so currently they're white instead of matching the colors of the rest of the window.)
+
+8. see if the prompt processing progress percentage is exposed and if it is add it to the 'thinking...' floating bar so the user can see how much longer to expect, maybe even add an estimated countdown in seconds/minutes.
+
+9. remove 'to first token' from the chat bubbles.
+
+10. Make it so that you can reference attachments directly using the @ symbol with autocomplete suggestions. (so I can do something like @216.jpg and reference that previously attached file, regardless of whether it is still in context or was unloaded at some point (just reload it in that case))
+
+11. include file name and file path associations when adding files as attachments from both the user and the assistant (currently file name is only visible if the assistnant runs list_context but it should be presented directly but not visible to the user. The file path is currently not shared at all.). (also handle submitting the same attachment multiple times gracefully so that it doesn't waste context space like it currently does.)
+
+12. Chat list should be a new tab alongside the 'Chat' tab rather than as a button near send. Each chat entry should have a title, last activity time/date, and which agents are active within that chat (for when multiple agents get implemented.) Current chat should be visible here as well with an indicator.
+
+13. look into previous chat persistence. i found one with a title but no messages.
+
+14. task tool. Here's a spec for a task-list tool. I've kept it focused on what an assistant actually needs — tracking multi-step work, reporting progress, and surviving context rotation.
+
+Data model
+Each task:
+
+id — stable internal key (for referencing in edits)
+owner - which agent created the task list.
+num — display number, hierarchical: 1, 1.1, 1.1.2
+title — short imperative line ("Fix context-window overflow")
+status — pending | in_progress | done | blocked
+parent — id of parent (null for top-level)
+note — optional detail/why
+tags — optional list (e.g. bug, feature)
+created / updated — timestamps
+Core operations
+task_add(title, parent?, note?, tags?) → returns new id + num
+task_done(id) / task_undone(id) — toggle status
+task_edit(id, {title?, note?, tags?, status?})
+task_move(id, before?|after?) — reorder within siblings
+task_del(id) — remove (and its subtree)
+task_list(filter?) — render the checklist (filter by status/tag)
+task_summary() — counts: total / done / in progress / blocked
+Numbering & hierarchy
+Auto-assigned on add: next sibling index. Subtasks nest under a parent.
+Renumber siblings on delete/reorder so numbers stay contiguous (1, 2, 3 — never 1, 3, 4).
+Depth limit ~3 to keep the display readable.
+Display format (what the user sees) (this can have an interface in its own tab as well as in the chat window when its called.)
+- [ ] 1. Fix harness bugs
+  - [x] 1.1 Filename not surfaced inline
+  - [ ] 1.2 Message persistence gap
+    - [x] 1.2.1 Confirm count is real
+    - [ ] 1.2.2 Trace save path
+  - [ ] 1.3 Context-window overflow
+- [x] 2. Pick profile picture
+Copy
+[ ] / [x] checkboxes; in_progress → [~], blocked → [!].
+Indent = 2 spaces per level.
+Status & progress
+A task is done only when all subtasks are done (auto-derive, or manual override — your call).
+task_summary() gives a one-line progress: 5/9 done, 1 in progress, 1 blocked.
+This is the main progress signal — cheap to call, good for "where are we?"
+Persistence
+Stored per-chat (or per-project) so it survives start_new_chat rotation.
+Re-injected as a short block at the top of context after rotation, so I keep working the same list.
+Nice-to-haves:
+task_link(id, other_id) — dependencies ("1.2 blocks 1.3").
+task_due(id, time) — pair with a timer to auto-remind.
+task_export(format) — markdown/JSON out, so you can paste the list elsewhere.
+The minimum viable version is: add, done, undone, list, summary, plus auto-numbering and per-chat persistence. Everything else layers on top.
+
+15. When dragging tabs around currently I cant choose to put it between certain other tabs in the same spot, it always goes to the last spot instead of where I want it.
+
+16. I still cant make new tabbed areas by splitting one space vertically/horizontally.
+
+17. allow editing/deleting user and agent chat bubbles.
+
+18. default temperature should be 1. Top p should be 0.95.
+
+19. Very important for multi-agent: sampling parameters needs user made presets that can be associated with characters. This combined with selecting the model in the character tab will let each agent/character actually be unique and differentiate themselves from each other.
+
+20. The memory tab graphic does not expand/resize to follow the shape of the tab.
+
+21. add CTRL+enter for new line without sending for formatting purposes.

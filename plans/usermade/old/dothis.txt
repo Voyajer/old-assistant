@@ -1,0 +1,51 @@
+1. make the dockable layout more customizable. Visually, it should work like vscode or any other professional CAD software. (so I can have arbitrary columns and rows in the tiled layout.)
+
+2. context, thinking, memory, character tabs don't work. MCP tab works with rendering issues (it doesn't expand to fill the space of the docked area it is given.)
+
+3. add a default character card. All data like attached files of the character should be saved together (think like if an image is assigned and it then gets deleted elsewhere, it should be copied somewhere safe specific to the assistant program.)
+
+4. autoscrolling isn't working.
+
+5. as the chat progresses the 'show thinking' button shrinks until it isn't clickable anymore.
+
+6. mouse movement still doesn't work. (is there an alternative to calling an external program?)
+
+7. Remove in-flight guidance, it doesn't work and is functionally the same as queueing another message right now which is pointless.
+
+8. when you queue another message, if the agent tried to ask for permission for anything currently it fails since you never had the chance to approve or deny. make it so that the prompt persists if you queue a message and have the agent handle that command running asynchronously (idk, make it so that the agent knows the message it just received was queued and that the command may still be run.)
+
+9. make a real settings window accessible from the edit dropdown menu, with everything otherwise set from files for the assistant accessible. (rather than what's currently in the top right corner.)
+
+10. adding attachments currently doesn't display anything like a thumbnail or preview in the chat window above the sent text but it should. (tested on images and pdfs)
+
+11. allow pasting from clipboard as a valid method for adding an attachment to the chat.
+
+12. on first run prompt to set up all the auxiliary stuff like mouse support and tts/stt (and flesh out the setup scripts for those more so that they fully work with no external work. have the ai offer to do it or something (make sure the ai can if so.)). Then offer to give a tour. (make this stuff accessible from the settings window so it can be done later.)
+
+13. Add a chat entry system that saves past chats from previous runs of the program, make a setting to have the option to open the most recent chat. (also have options for always a new chat, and always to a specific default chat.)
+
+13.1. have the agent summarize the chat and have that be the chat's title for the entry.
+
+13.2. expose the various chat titles associated with that specific agent and give it the ability to access the other chats (if deemed necessary) with a pop up prompt for allow/deny/always.
+
+14. set up a skill creation system for agents to create and modify skills with a permission prompt for allow/deny/always.
+
+15. give the agent the ability to start a new chat when the chat context isn't relevant anymore with permission promopt. (maybe this should be a skill, idk.)
+
+16. settings should have full llm config stuff, context limit, context handling (when it gets near max stuff), temperature, presence penalty, DRY, etc. Whatever gets exposed from the llm server that can be changed.
+
+17. context status in the chat window itself should be small and in the top left corner as a bar to fill and with text on hover. (rather than a full width header at the bottom)
+
+18. Context tab should show thumbnails of files in context.
+
+19. model should be capable of individually unloading and reloading attachments from context for efficiency reasons as necessary. (when it does this it should put a little notification in the chat window so the user knows it unloaded/reloaded something it previously unloaded.)
+
+20. image auto-limit settings should be moved from context tab to settings window.
+
+21. any time a tool or skill is called/used it should show up in the chat window so the user knows what is going on.
+
+22. the window drop down menu should have buttons for hiding/showing all the various tabs as that is conventional UI design.
+
+23. The agent should be able to do successive things without necessariliy needing to wait for the user to have a response. (as a tool call? skill?) (make this configurable in settings)
+
+24. when the agent is reading an attachment or file it was pointed to it should say something appropriate instead of 'thinking'. ('reading'? 'looking' for images?)

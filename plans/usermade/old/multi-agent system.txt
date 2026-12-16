@@ -1,0 +1,63 @@
+Consolidated work order. Everything here must work with the multi-agent system, which is the headline feature.
+
+MULTI-AGENT SYSTEM
+The main agent (the one the user talks to) can spawn named subagents from a static pool of agent definitions. Each definition: unique human-readable name, persona (system-prompt fragment), which model it runs on, allowed toolset (subagents get a restricted set by default), spawnable flag, and a user-made sampling preset (temperature/top_p/etc. — this plus per-agent model selection is what makes each character unique). Depth limit 1: subagents cannot spawn subagents. Max 3 active spawned chats per main chat (adjustable).
+
+Spawn flow: when the main agent decides a subagent is needed, it creates the task (task_add) if one doesn't exist, posts a HANDOFF block in the main chat, then calls agent_spawn(agent_name, handoff_message, task_id). The harness creates a new chat with three participants — user, main agent, subagent — and the HANDOFF is its first message (authored by the main agent). The subagent reads it, may ask clarifying questions (addressed by name to the main agent or the user), does the work while updating the shared task list (in_progress, subtasks, notes), then posts a REPORT block and calls agent_end(). The harness saves and closes the spawned chat (still readable afterwards via read_chat), injects the REPORT verbatim into the main chat, and hands the floor to the main agent.
+
+HANDOFF block: from, to, task (title + id), context, deliverable, constraints (optional), floor. REPORT block: task (title + id), status (done|blocked|failed), 2-5 sentence summary, artifacts (paths), open_questions (optional), cost (turns/tokens), floor.
+
+Turn protocol: after any agent posts, the other agents in the chat get priority in a fixed order — each may reply or explicitly pass ("go ahead", "nothing to add"); passes are logged, silence is not passing. A new message re-grants priority. The user is never in the queue: any user input preempts everything and agents must respond to the user first. Ping-pong guard: cap consecutive agent-to-agent exchanges without user input or task progress at 5 (default); when hit, yield the floor to the user. Routing: in a spawned chat, user messages go to the subagent unless the user names the main agent (and vice versa); in the main chat, user messages go to the main agent. Group behavior should follow the existing group-chat controls (reply strategy, generation handling mode, per-member mute/reorder/remove, add members).
+
+Failure path: if a subagent dies, stalls, or exhausts its budget without calling task_done, the harness marks the task blocked, injects a partial REPORT (status: failed, with whatever artifacts exist), and posts a system notice. No silent deaths.
+
+New API: agent_spawn(agent_name, handoff_message, task_id?) -> spawned_chat_id; agent_end(chat_id?); agent_status(chat_id?) -> running|ended|failed; plus the task tools below.
+
+TASK SYSTEM (shared checklist)
+Per-main-chat task list (project scope), shared between the main chat and all its spawned chats. Each task: id, hierarchical display number (1, 1.1, 1.1.2), title, status (pending | in_progress | done | blocked), parent, optional note, optional tags, owner (agent name — set to the subagent on spawn, cleared on end), created/updated timestamps.
+
+Tools (flat snake_case, MCP-style): task_add(title, parent?, note?, tags?) -> {id, num}; task_done(id); task_undone(id); task_edit(id, {title?, note?, tags?, status?, owner?}); task_move(id, before? | after?); task_del(id); task_list(filter?) -> rendered checklist; task_summary() -> counts + one-line progress.
+
+Numbering auto-assigned on add (next sibling index); siblings renumbered contiguous on delete/move (1, 2, 3 — never 1, 3, 4); max depth 3. Display: [ ] pending, [x] done, [~] in_progress, [!] blocked; 2-space indent per level. A parent with subtasks auto-derives to done only when all subtasks are done (manual override allowed). task_summary() returns one line, e.g. "5/9 done, 1 in progress, 1 blocked". The checklist has its own tab in the UI as well as rendering in the chat window when called.
+
+Persistence: stored per main chat, survives start_new_chat rotation, re-injected as a compact block at the top of context after rotation.
+
+Integration: main agent calls task_add at spawn time and sets owner to the subagent; the subagent sets in_progress on start, decomposes into subtasks, calls task_done on completion; task_summary is the shared dashboard visible from both chats.
+
+Deferred to post-v1 (schema-ready only): task.link (dependencies), task.due (deadline, pairs with the timer tool), task.export (markdown/JSON), user-defined agent pool, depth > 1, GUI tools for subagents (mouse/screenshot stay with the main agent; queued GUI access later), inter-agent messaging outside the shared chat.
+
+THE REST (all must be multi-agent-compatible)
+1. Remove references to old task items from previous work (e.g. "(item 23)" in settings).
+2. Thinking must show as a collapsed chat bubble by default; the thinking tab must not show by default.
+3. Add a "reset to default settings" button in settings: full reset to brand-new-install state, with a confirmation of exactly what will happen.
+4. Fix auto-scroll: once the chat has scrolled past the pane height it stops auto-scrolling (suspect: the Thinking... popup changes the scrollable area size on send).
+5. More MCP tools: (a) file_read — load supported files into the chat window like the user can; (b) timer tool — named countdowns/reminders, list with time remaining, recurring timers, tie to tasks, persistence, cancel specific ones, and auto-trigger the assistant when the chat is idle or queue when it's busy; (c) screenshot_region — capture a specific area/window instead of the full 7680x2160 (big context savings); (d) summarize_chat — compress an old chat into a short digest before rotation (assistant does this).
+6. Drag and drop files into the chat window or text box for attachments.
+7. The character tab content is significantly taller than the window and can't scroll. Verify all tabs have scrollbar capability so low-resolution monitors work, and theme the scrollbars (currently white, should match the window).
+8. If prompt-processing progress percentage is exposed, add it to the "thinking..." floating bar, ideally with an estimated countdown in seconds/minutes.
+9. Remove "to first token" from the chat bubbles.
+10. Reference attachments with @ and autocomplete (e.g. @216.jpg), regardless of whether the file is still in context — reload it if it was unloaded.
+11. Include file name AND file path when adding attachments from user and assistant; present directly (not only via list_context) but not visible to the user; handle submitting the same attachment multiple times gracefully so it doesn't waste context.
+12. Chat list becomes its own tab alongside "Chat" (not a button near send). Each entry: title, last activity time/date, active agents in that chat (for multi-agent), and an indicator on the current chat.
+13. Investigate chat persistence: I found a chat with a title but no messages. (Happened again after a crash — a whole chat came back empty.)
+14. Task system — see above.
+15. Tab drag-and-drop: I can't place a tab between two specific tabs; it always snaps to the end.
+16. Still can't split a pane vertically/horizontally to create new tabbed areas.
+17. Allow editing/deleting user and agent chat bubbles.
+18. Defaults: temperature 1.0, top_p 0.95.
+19. User-made sampling presets that can be associated with characters/agents (see multi-agent section — each agent definition carries its preset).
+
+REFERENCE IMAGES
+- Group: Iris settings panel: group controls with reply strategy ("Natural order") and generation handling mode ("Swap character cards"), current members list with per-member mute/reorder/info/remove buttons, add-members section. Multi-agent group behavior follows this pattern.
+- Character list: 19 entries (Akari, Ami, Assistant, Bri, Charlotte, Chuxia, Claire, Cyril, Group: Iris, Group: School, Haruna, Iris, Kate, Keiko, Luna, Mae, Maya, Rin, Seraphina) — this is the agent pool spawning draws from.
+- Assistant character tab: "12 Tokens (10 Permanent)", description "Jon's local Llm assistant." This is the tab that can't scroll when content is tall (item 7).
+
+ACCEPTANCE SCENARIOS
+1. Spawn -> a 3-participant chat exists with the HANDOFF block as its first message.
+2. Subagent asks the user a clarifying question; user answers; work proceeds.
+3. User names the main agent in the spawned chat; the main agent responds (routing override).
+4. Both agents explicitly pass once before the floor settles; passes are logged.
+5. task_done -> task_list shows [x]; parent auto-completes when its last subtask completes.
+6. agent_end() -> main chat receives the REPORT; spawned chat is closed and readable via read_chat.
+7. Kill/stall the subagent -> task blocked, failed REPORT lands in the main chat, nothing hangs.
+8. User interrupts mid-ping-pong -> agents stop and respond to the user first.

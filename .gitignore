@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-tests/
+
+# Secrets & local configuration
+config.json
+.env
+.env.*
+
+# Vendored third-party sources
+sillytavern source/
+
+# Editor & OS
+*.code-workspace
+.DS_Store
+Thumbs.db
+
+# Logs & temp
+*.log
+tmp/
+*.tmp

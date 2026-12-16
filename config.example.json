@@ -1,0 +1,67 @@
+{
+  "llm": {
+    "baseUrl": "http://localhost:8888/v1",
+    "apiKey": "",
+    "model": "Qwen3.8-27B",
+    "provider": "unsloth"
+  },
+  "agent": {
+    "maxSteps": 25,
+    "toolTimeoutMs": 60000,
+    "approvalTimeoutMs": 30000
+  },
+  "context": {
+    "strategy": "cascade",
+    "warnThreshold": 0.8,
+    "summarizeKeepRecent": 6,
+    "imageEvictKeepRecent": 4,
+    "imageLimit": {
+      "enabled": false,
+      "mode": "count",
+      "value": 8
+    }
+  },
+  "emergency": {
+    "hotkey": "CommandOrControl+Shift+Escape"
+  },
+  "mcp": {
+    "servers": [
+      {
+        "name": "memory",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-memory"
+        ],
+        "env": {}
+      }
+    ],
+    "memoryServer": "memory"
+  },
+  "mcpHost": {
+    "enabled": true,
+    "port": 8790,
+    "token": ""
+  },
+  "ui": {
+    "thinkingDisplay": "bubble",
+    "avatarUser": "",
+    "avatarAssistant": ""
+  },
+  "speech": {
+    "stt": {
+      "provider": "local",
+      "whisperBin": "",
+      "whisperModel": "",
+      "language": ""
+    },
+    "tts": {
+      "provider": "local",
+      "autoRead": true,
+      "piperBin": "",
+      "piperModel": "",
+      "voice": ""
+    },
+    "openaiApiKey": ""
+  }
+}

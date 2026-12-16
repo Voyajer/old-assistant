@@ -1,0 +1,4349 @@
+:root {
+  --bg: #1e1e2e;
+  --panel: #27273a;
+  --border: #3b3b52;
+  --text: #e5e5f0;
+  --muted: #9a9ab0;
+  --accent: #7aa2f7;
+  --danger: #f7768e;
+  --ok: #9ece6a;
+}
+
+* { box-sizing: border-box; }
+
+/* Themed scrollbars: match the dark theme instead of the default
+   white scrollbars. Applies to every scrollable area (panels, lists, the
+   Agents panel's agent/preset lists, etc.) so low-resolution monitors get
+   usable, on-theme scrollbars. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+::-webkit-scrollbar-corner {
+  background: var(--bg);
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  position: relative; /* anchor for the floating-panels layer */
+}
+
+/* App chrome: slim title bar with the "Reset layout" affordance. Always
+   present at the top; not a dockable panel. */
+#title-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+}
+
+#title-bar-label { font-weight: 600; letter-spacing: 0.02em; }
+#title-bar-spacer { flex: 1; }
+
+#btn-reset-layout {
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* M4: emergency-stop banner — prominent, auto-dismisses, click to dismiss.
+   A top-level overlay (not a dockable panel): fixed to the top of the window
+   and above everything, including floating panels and the setup overlay. */
+#emergency-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #4a1220;
+  border-bottom: 2px solid var(--danger);
+  color: #ffd7de;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  user-select: none;
+  animation: emergency-flash 0.5s ease-in-out 3;
+}
+
+#emergency-banner.hidden { display: none; }
+
+#emergency-banner #btn-emergency-dismiss {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid var(--danger);
+  color: #ffd7de;
+}
+
+#emergency-banner #btn-emergency-dismiss:hover {
+  background: var(--danger);
+  color: #101018;
+}
+
+@keyframes emergency-flash {
+  0%, 100% { background: #4a1220; }
+  50% { background: #7a1a2e; }
+}
+/* Docking manager (Phase 3): the docked layout is a RECURSIVE SPLIT TREE that
+   fills the space below the title bar. A split node is a flex row (children
+   side by side) or column (children stacked); a leaf node is a tab bar + the
+   (overlapping) panel containers. */
+#dock-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* The split tree fills the dock root. */
+.split-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+/* A split node: 'row' = children side by side, 'column' = stacked.
+   position:relative anchors the node's edge drop-zones to its box. The
+   z-index must stay auto (no stacking context) so that deeper nodes' zones
+   — which carry a higher inline z-index — paint above shallower nodes'
+   zones and the innermost zone under the cursor wins the hit-test. */
+.split-row,
+.split-col {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.split-row { flex-direction: row; }
+.split-col { flex-direction: column; }
+
+/* The root node fills the split-content wrapper. */
+.split-content > .split-row,
+.split-content > .split-col,
+.split-content > .split-leaf {
+  flex: 1 1 auto;
+}
+
+/* A leaf node: a tab bar + the (overlapping) panel containers. */
+.split-leaf {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg);
+}
+
+.split-leaf .leaf-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* A leaf's tab bar (one tab per panel in the leaf). */
+.leaf-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.leaf-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: grab;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.leaf-tab:hover { color: var(--text); }
+
+.leaf-tab.active {
+  background: #14141f;
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.leaf-tab-icon { font-size: 12px; line-height: 1; }
+
+.leaf-tabbar-spacer { flex: 1; }
+
+.leaf-float-btn {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.leaf-close-btn {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Item 8 (splitting.png): the ⬒/⬓ split buttons are removed — the HIGHLIGHTED
+   BORDERS between panes are the split affordance now (see .split-divider below
+   and the per-node edge drop-zones). */
+
+/* Item 16: the empty-area placeholder (a split's new tabbed area before a
+   tab is dropped into it). It is a drop target (the leaf body hit-tests). */
+.leaf-empty-placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  margin: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Item 15: the tab insertion indicator — a vertical accent line positioned
+   between two tabs (or at the ends) while a tab is dragged over a tab bar. */
+.tab-insert-indicator {
+  position: fixed;
+  width: 3px;
+  margin-left: -1px;
+  background: var(--accent);
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba(88, 101, 242, 0.8);
+  pointer-events: none;
+  z-index: 60;
+  display: none;
+}
+
+.tab-insert-indicator.visible { display: block; }
+
+/* The persistent panel container: fills its leaf body / float body.
+   Only the active one is visible (others are display:none so xterm never
+   renders at zero size). */
+.panel-container {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  display: none;
+}
+
+.panel-container.active { display: block; }
+
+/* A panel's content class (e.g. .thinking-panel, .memory-panel) is added to
+   the SAME element as .panel-container, and its own `display: flex` rule
+   (later in this file, equal specificity) would override the base
+   `display: none` above — making every tab's content in a leaf render at
+   once. This higher-specificity rule keeps tab visibility class-driven:
+   inside a leaf, only the .active container is visible. Floating panels
+   (in .float-body, not .split-leaf) are unaffected. */
+.split-leaf .panel-container:not(.active) { display: none; }
+
+/* visible error note shown when a panel's content() builder throws. */
+.panel-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  background: #2a1a1a;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  overflow-y: auto;
+}
+
+.panel-error-title { font-weight: 700; color: var(--danger); }
+
+.panel-error-msg {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Resize divider between the two children of a split node. A row split has a
+   vertical divider (drag horizontally); a column split has a horizontal one.
+   Issue 6: restyled as a SUBTLE themed separator — a thin var(--border) line
+   that only lights up with the accent color on hover / drop-target, so it
+   matches the theme instead of standing out as a hard lit border. Dragging a
+   tab onto one still splits there (see .split-divider.drop-target below). */
+.split-divider {
+  flex: 0 0 auto;
+  background: var(--border);
+  z-index: 5;
+}
+
+.split-divider-row {
+  width: 2px;
+  cursor: col-resize;
+}
+
+.split-divider-col {
+  height: 2px;
+  cursor: row-resize;
+}
+
+.split-divider:hover {
+  background: var(--accent);
+}
+
+/* Per-node edge drop-zones: thin strips inside every leaf and split node,
+   active only while a panel is being dragged (body.panel-dragging). Dropping
+   on one subdivides THAT node so the panel becomes a new top/left/right/
+   bottom sibling of it. Each zone gets an inline z-index of 40 + depth, so
+   inner (deeper) zones paint above outer ones and the innermost zone under
+   the cursor wins the elementFromPoint hit-test. */
+.drop-zone {
+  position: absolute;
+  display: none;
+  background: rgba(88, 101, 242, 0.18);
+  border: 1px dashed var(--accent);
+  pointer-events: none;
+}
+
+/* While a panel is being dragged the zones become visible AND hit-testable
+   (elementFromPoint skips pointer-events:none elements). */
+body.panel-dragging .drop-zone {
+  display: block;
+  pointer-events: auto;
+}
+
+.drop-zone[data-edge="top"] { top: 0; left: 0; right: 0; height: 14px; }
+.drop-zone[data-edge="bottom"] { bottom: 0; left: 0; right: 0; height: 14px; }
+.drop-zone[data-edge="left"] { top: 0; bottom: 0; left: 0; width: 14px; }
+.drop-zone[data-edge="right"] { top: 0; bottom: 0; right: 0; width: 14px; }
+
+/* Drop-target highlight while dragging a tab / floating panel. */
+.split-leaf.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.split-divider.drop-target {
+  background: var(--accent);
+}
+
+.drop-zone.drop-target {
+  background: rgba(88, 101, 242, 0.4);
+  border-style: solid;
+}
+
+/* Floating panels layer: overlaps the docked content. */
+#float-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.float-panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.float-titlebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  cursor: move;
+  user-select: none;
+  font-size: 12px;
+}
+
+.float-titlebar-label { font-weight: 600; }
+.float-titlebar-spacer { flex: 1; }
+
+.float-dock-btn {
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.float-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.float-body .panel-container { display: block; }
+
+/* 8-direction resize handles on a floating panel. */
+.float-resize-handle { position: absolute; z-index: 2; }
+.float-resize-handle.n { top: -2px; left: 8px; right: 8px; height: 6px; cursor: n-resize; }
+.float-resize-handle.s { bottom: -2px; left: 8px; right: 8px; height: 6px; cursor: s-resize; }
+.float-resize-handle.e { right: -2px; top: 8px; bottom: 8px; width: 6px; cursor: e-resize; }
+.float-resize-handle.w { left: -2px; top: 8px; bottom: 8px; width: 6px; cursor: w-resize; }
+.float-resize-handle.ne { top: -2px; right: -2px; width: 12px; height: 12px; cursor: ne-resize; }
+.float-resize-handle.nw { top: -2px; left: -2px; width: 12px; height: 12px; cursor: nw-resize; }
+.float-resize-handle.se { bottom: -2px; right: -2px; width: 12px; height: 12px; cursor: se-resize; }
+.float-resize-handle.sw { bottom: -2px; left: -2px; width: 12px; height: 12px; cursor: sw-resize; }
+
+/* Ghost chip shown while dragging a tab out of a region. */
+.drag-ghost {
+  position: fixed;
+  z-index: 200;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+  transform: translate(12px, 12px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+/* Terminal panel content: a flex column filling its (docked or floating)
+   panel container. The tab bar is fixed; the xterm views fill the rest. */
+#terminal-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #14141f;
+}
+
+#tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+#tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.tab:hover { color: var(--text); }
+
+.tab.active {
+  background: #14141f;
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.tab .tab-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tab .tab-close:hover { color: var(--danger); }
+
+#btn-new-tab {
+  padding: 3px 10px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#terminal-views {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.terminal-view {
+  position: absolute;
+  inset: 0;
+  padding: 4px 6px;
+  display: none;
+}
+
+.terminal-view.active { display: block; }
+
+/* xterm.js fills its container */
+.terminal-view .xterm { height: 100%; }
+
+/* The chat panel's container must be a flex column so .chat-view can be a
+   growing flex item. (A plain `height: 100%` on .chat-view would be circular
+   here — .panel-container is a flex item with flex-basis:auto, so the
+   percentage resolves to content height and the pane collapses.) P1.5: each
+   open chat tab is a panel `chat:<id>` holding one cloned .chat-view. */
+.panel-container.active[data-panel-id^="chat:"] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Chat view content: a flex column filling its (docked or floating)
+   container. Messages fill the space; the status/queue/busy/approval
+   rows and the input row are fixed at the bottom. */
+.chat-view {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Item 6: positioned so the drag & drop indicator can overlay the pane. */
+  position: relative;
+}
+
+/* P1.5: per-tab hover-✕ on closable tabs (the chat tabs). Hidden until the
+   tab is hovered; clicking calls the panel's onClose hook. */
+.leaf-tab-close {
+  display: none;
+  border: none;
+  background: transparent;
+  color: var(--muted, #888);
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 3px;
+  margin-left: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.leaf-tab:hover .leaf-tab-close { display: inline-block; }
+.leaf-tab-close:hover { color: #fff; background: rgba(255, 80, 80, 0.35); }
+
+/* Wrapper for the messages area: positioned so the scroll-to-bottom button
+   can float over the messages (an absolutely-positioned child of a scroll
+   container would scroll with the content). */
+#messages-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+#messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Scroll-to-bottom button (shown when the user has scrolled up) */
+#btn-scroll-bottom {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+#btn-scroll-bottom:hover { border-color: var(--accent); }
+#btn-scroll-bottom.hidden { display: none; }
+
+.msg {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* never let the column flex layout compress a message bubble. */
+  flex-shrink: 0;
+  /* Item 9: anchor for the hover action buttons (absolute overlay). */
+  position: relative;
+}
+
+.msg.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #101018;
+}
+
+.msg.assistant {
+  align-self: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.msg.tool {
+  align-self: flex-start;
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  max-width: 95%;
+}
+
+.msg.tool .tool-name { color: var(--accent); }
+.msg.tool.error { border-color: var(--danger); color: var(--danger); }
+
+/* a tool entry while it is running (before its result arrives).
+   Subtle pulse on the name so the user sees activity; the entry is updated
+   in place when the tool completes. */
+.msg.tool.running { border-style: solid; border-color: var(--accent); }
+.msg.tool.running .tool-name { animation: tool-running-pulse 1.2s ease-in-out infinite; }
+
+@keyframes tool-running-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* the args summary shown next to the tool name on tool-start. */
+.msg.tool .tool-args {
+  color: var(--muted);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+/* Phase 6: the friendly status label (e.g. "Running command…")
+   shown as the main text of a running tool entry. */
+.msg.tool .tool-status { color: var(--accent); }
+.msg.tool.running .tool-status { animation: tool-running-pulse 1.2s ease-in-out infinite; }
+/* Phase 6: the raw tool name, kept visible as a dim subtitle so
+   power users can still tell what's running. */
+.msg.tool .tool-subtitle {
+  color: var(--muted);
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+/* the tool result (filled in on tool-end). Long text results are
+   collapsed by default and expanded via the toggle. */
+.msg.tool .tool-result {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg.tool .tool-result.collapsed {
+  max-height: 96px;
+  overflow: hidden;
+}
+.msg.tool .tool-result.expanded {
+  max-height: none;
+  overflow: visible;
+}
+
+.msg.tool .tool-result-toggle {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--accent);
+  cursor: pointer;
+  user-select: none;
+}
+.msg.tool .tool-result-toggle:hover { text-decoration: underline; }
+
+/* Message meta line: timestamp (+ TTFT for assistant messages) */
+.msg-meta {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.msg.user .msg-meta { justify-content: flex-end; color: rgba(16, 16, 24, 0.65); }
+.msg.tool .msg-meta { color: var(--muted); }
+
+#approval-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  background: #3a2f16;
+  border: 1px solid #8a6d1a;
+  border-radius: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+#approval-banner.hidden { display: none; }
+#approval-text { flex: 1; }
+
+/* D9 (item 27): live auto-deny countdown chip in the approval banner. */
+#approval-countdown {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid #8a6d1a;
+  border-radius: 999px;
+  background: rgba(138, 109, 26, 0.25);
+  color: #e8c766;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* Hover-paused state: dim the chip so it reads as "frozen". */
+#approval-banner.countdown-paused #approval-countdown {
+  opacity: 0.55;
+}
+
+/* Terminal approval rework (spec §5): four-button banner for terminal tool requests.
+   Shows the FULL command, each segment with its proposed rule + checkbox, and four
+   buttons (Allow, Deny, Always, Never). The optional reason input appears when
+   Never is clicked. */
+#terminal-approval-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 16px 8px;
+  padding: 12px;
+  background: #3a2f16;
+  border: 1px solid #8a6d1a;
+  border-radius: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+#terminal-approval-banner.hidden { display: none; }
+
+#terminal-approval-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#terminal-approval-command {
+  flex: 1;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+}
+
+#terminal-approval-countdown {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid #8a6d1a;
+  border-radius: 999px;
+  background: rgba(138, 109, 26, 0.25);
+  color: #e8c766;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#terminal-approval-banner.countdown-paused #terminal-approval-countdown {
+  opacity: 0.55;
+}
+
+#terminal-approval-segments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.terminal-approval-segment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+}
+
+.terminal-approval-segment-text {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.terminal-approval-always-prompt {
+  color: #e8c766;
+  font-size: 11px;
+  font-style: italic;
+}
+
+.terminal-approval-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.terminal-approval-rule-checkbox {
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.terminal-approval-rule-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.terminal-approval-rule-input {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: ui-monospace, monospace;
+}
+
+.terminal-approval-rule-input:read-only {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#terminal-approval-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#terminal-approval-buttons button {
+  flex: 1 1 auto;
+  min-width: 80px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+#terminal-approval-buttons button:hover {
+  filter: brightness(1.1);
+}
+
+#btn-terminal-allow {
+  background: var(--ok);
+  color: #101018;
+}
+
+#btn-terminal-deny {
+  background: var(--danger);
+  color: #fff;
+}
+
+#btn-terminal-always {
+  background: var(--accent);
+  color: #101018;
+}
+
+#btn-terminal-never {
+  background: #8a6d1a;
+  color: #fff;
+}
+
+#terminal-approval-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#terminal-approval-reason.hidden { display: none; }
+
+#terminal-approval-reason label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#terminal-never-reason {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: inherit;
+}
+
+#input-row {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  /* Fixed at the bottom of the chat pane: never shrink, so the messages area
+     (flex: 1) absorbs all the vertical space. */
+  flex: 0 0 auto;
+  /* Item 10: positioned so the @-reference autocomplete menu can float above
+     the input. */
+  position: relative;
+}
+
+/* Item 6: drag & drop indicator — a full-pane overlay shown while files are
+   dragged over the chat window. */
+#drop-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 32, 0.72);
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  pointer-events: none; /* let the drop land on the pane, not the overlay */
+}
+#drop-indicator.hidden { display: none; }
+#drop-indicator-inner {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 14px 26px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* Item 10: @-reference autocomplete dropdown (attachment names) + Item 16
+   (D3): slash-command dropdown — both float above the input, anchored to the
+   input-row, and share the same interaction/styling. The slash menu's rows
+   reuse the .at-menu-item classes (plus .slash-menu-item for JS targeting). */
+#at-menu,
+#slash-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  margin-bottom: 6px;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 420px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+}
+#at-menu.hidden,
+#slash-menu.hidden { display: none; }
+.at-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.at-menu-item:last-child { border-bottom: none; }
+.at-menu-item.selected { background: var(--accent); color: #101018; }
+.at-menu-item .at-menu-icon { flex: 0 0 auto; }
+.at-menu-item .at-menu-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at-menu-item .at-menu-path {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.6;
+  font-size: 11px;
+}
+.at-menu-empty {
+  padding: 8px 12px;
+  opacity: 0.6;
+  font-size: 12px;
+}
+
+#input {
+  flex: 1;
+  resize: none;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+
+#input:focus { outline: 1px solid var(--accent); }
+
+#input-buttons { display: flex; flex-direction: column; gap: 6px; }
+
+button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.danger { border-color: var(--danger); color: var(--danger); }
+button.danger:hover { background: var(--danger); color: #101018; }
+
+/* M9: Wayland setup view (overlay) */
+#btn-setup {
+  padding: 3px 10px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#setup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 18, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#setup-overlay.hidden { display: none; }
+
+#setup-panel {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+#setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+#setup-title { font-weight: 700; font-size: 15px; }
+
+#setup-header #btn-setup-close {
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#setup-summary {
+  padding: 10px 16px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#setup-summary.ok { color: var(--ok); }
+#setup-summary.warn { color: #e0af68; }
+#setup-summary.fail { color: var(--danger); }
+
+#setup-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.setup-row .setup-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.setup-row.ok .setup-icon { color: var(--ok); }
+.setup-row.warn .setup-icon { color: #e0af68; }
+.setup-row.fail .setup-icon { color: var(--danger); }
+
+.setup-row .setup-body { flex: 1; min-width: 0; }
+
+.setup-row .setup-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.setup-row .setup-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.setup-fix {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-fix code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  background: #14141f;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.setup-fix button {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+#setup-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* Phase 2: activity indicator (busy state) — a slim bar above the input row */
+#status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 6px 12px;
+  background: #1c2438;
+  border: 1px solid #2f4370;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #cfe0ff;
+}
+
+#status-bar.hidden { display: none; }
+
+#status-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: busy-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes busy-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+#status-text { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* elapsed-time counter in the busy bar (e.g. "12s" / "1m 05s"). */
+#status-timer {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#status-timer.hidden { display: none; }
+
+#status-spacer { flex: 1; }
+
+#queue-indicator {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid #2f4370;
+  color: #cfe0ff;
+}
+
+#queue-indicator:hover { border-color: var(--accent); }
+
+/* Phase 2: queued messages list (toggled by the queue indicator) */
+#queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 16px 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+#queue-list.hidden { display: none; }
+
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.queue-row .queue-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.queue-row .queue-cancel {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.queue-row .queue-cancel:hover { border-color: var(--danger); color: var(--danger); }
+
+/* Phase 2: busy-state prompt (shown when a message is sent mid-task) */
+#busy-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 12px;
+  background: #3a2f16;
+  border: 1px solid #8a6d1a;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+#busy-prompt.hidden { display: none; }
+
+#busy-prompt-title { font-weight: 700; font-size: 14px; }
+
+#busy-prompt-sub { color: var(--muted); }
+
+#busy-prompt-msg {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 80px;
+  overflow-y: auto;
+}
+
+#busy-prompt-actions { display: flex; gap: 8px; }
+
+#busy-prompt-preserve {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#busy-prompt-preserve .preserve-label { color: var(--muted); }
+
+#busy-prompt-preserve label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+#setup-footer #btn-setup-rerun { flex: 0 0 auto; }
+
+#setup-hint {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Phase 8: first-run setup wizard ---------- */
+
+#wizard-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 18, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 120;
+}
+
+#wizard-overlay.hidden { display: none; }
+
+#wizard-panel {
+  width: min(720px, 92vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+#wizard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+#wizard-title { font-weight: 700; font-size: 15px; }
+
+#wizard-intro {
+  padding: 10px 16px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#wizard-steps {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wizard-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.wizard-step .setup-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.wizard-step.ok .setup-icon { color: var(--ok); }
+.wizard-step.warn .setup-icon { color: #e0af68; }
+.wizard-step.fail .setup-icon { color: var(--danger); }
+.wizard-step.skipped .setup-icon { color: var(--muted); }
+
+.wizard-step .wizard-step-body { flex: 1; min-width: 0; }
+
+.wizard-step .wizard-step-label { font-weight: 600; font-size: 13px; }
+
+.wizard-step .wizard-step-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wizard-step-actions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wizard-step-actions button {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.wizard-step-actions .wizard-step-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wizard-step-actions .wizard-step-status.ok { color: var(--ok); }
+.wizard-step-actions .wizard-step-status.fail { color: var(--danger); }
+
+#wizard-log {
+  margin: 0 16px;
+  padding: 8px 10px;
+  background: #14141f;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+#wizard-log.hidden { display: none; }
+
+#wizard-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+#wizard-footer #btn-wizard-verify { flex: 0 0 auto; }
+
+#wizard-hint {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Phase 8: guided tour ---------- */
+
+#tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  pointer-events: none; /* clicks pass through except on the card */
+}
+
+#tour-overlay.hidden { display: none; }
+
+/* The dimmed backdrop with a "hole" over the highlighted element. */
+#tour-highlight {
+  position: fixed;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(10, 10, 18, 0.72);
+  border: 2px solid var(--accent);
+  transition: all 0.25s ease;
+}
+
+#tour-card {
+  position: fixed;
+  width: min(340px, 86vw);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  padding: 12px 14px;
+  pointer-events: auto;
+  transition: all 0.25s ease;
+}
+
+#tour-card-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+
+#tour-card-text {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#tour-card-actions {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#tour-progress { font-size: 12px; color: var(--muted); }
+
+#tour-actions-spacer { flex: 1; }
+
+#tour-card-actions button {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* ---------- Phase 4 (Subtask 5): Markdown-rendered message bodies ---------- */
+/* The .msg-body div holds the rendered Markdown. The bubble itself no longer
+   pre-wraps (Markdown provides its own line breaks); tool messages keep
+   pre-wrap for their monospace plain text. */
+.msg .msg-body { min-width: 0; }
+
+/* Item 12: message text must be selectable so right-click → Copy works in the
+   chat windows (bubbles inherit user-select:none from the chrome rules). */
+.msg .msg-body {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.msg.tool { white-space: pre-wrap; }
+.msg.user .msg-body,
+.msg.assistant .msg-body { white-space: normal; }
+
+/* Markdown: headings */
+.msg .msg-body h1,
+.msg .msg-body h2,
+.msg .msg-body h3,
+.msg .msg-body h4,
+.msg .msg-body h5,
+.msg .msg-body h6 {
+  margin: 10px 0 6px;
+  line-height: 1.3;
+}
+.msg .msg-body h1:first-child,
+.msg .msg-body h2:first-child,
+.msg .msg-body h3:first-child { margin-top: 0; }
+.msg .msg-body h1 { font-size: 1.35em; }
+.msg .msg-body h2 { font-size: 1.2em; }
+.msg .msg-body h3 { font-size: 1.1em; }
+
+/* Markdown: paragraphs + lists */
+.msg .msg-body p { margin: 6px 0; }
+.msg .msg-body p:first-child { margin-top: 0; }
+.msg .msg-body p:last-child { margin-bottom: 0; }
+.msg .msg-body ul,
+.msg .msg-body ol { margin: 6px 0; padding-left: 22px; }
+.msg .msg-body li { margin: 2px 0; }
+
+/* Markdown: inline code */
+.msg .msg-body code {
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.msg.user .msg-body code { background: rgba(0, 0, 0, 0.18); border-color: rgba(0, 0, 0, 0.25); }
+
+/* Markdown: fenced code blocks (horizontal scroll + copy button) */
+.msg .msg-body pre {
+  position: relative;
+  background: #14141f;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+.msg.user .msg-body pre { background: rgba(0, 0, 0, 0.22); border-color: rgba(0, 0, 0, 0.3); }
+.msg .msg-body pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+}
+.msg .msg-body .code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.msg .msg-body pre:hover .code-copy { opacity: 1; }
+.msg .msg-body .code-copy:hover { border-color: var(--accent); color: var(--text); }
+
+/* Markdown: links (accent color; opened externally by the renderer) */
+.msg .msg-body a { color: var(--accent); text-decoration: underline; }
+.msg.user .msg-body a { color: #101018; font-weight: 600; }
+.msg .msg-body a:hover { filter: brightness(1.2); }
+
+/* Markdown: tables */
+.msg .msg-body table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.msg .msg-body th,
+.msg .msg-body td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  text-align: left;
+}
+.msg .msg-body th { background: rgba(0, 0, 0, 0.25); font-weight: 600; }
+.msg .msg-body tr:nth-child(even) td { background: rgba(255, 255, 255, 0.03); }
+
+/* Markdown: blockquote + hr */
+.msg .msg-body blockquote {
+  margin: 8px 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+.msg .msg-body hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+
+/* ---------- Phase 4 (Subtask 5): tool image thumbnails + lightbox ---------- */
+.msg.tool .tool-image {
+  display: block;
+  max-width: 320px;
+  max-height: 240px;
+  margin: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  object-fit: contain;
+  background: #14141f;
+}
+.msg.tool .tool-image:hover { border-color: var(--accent); }
+
+/* Lightbox overlay: full-size image, click anywhere (or Esc) to close. */
+#lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(8, 8, 14, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  padding: 24px;
+}
+#lightbox.hidden { display: none; }
+#lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Phase 4 (Subtask 5): attachment chips + attach button ---------- */
+#attachment-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 16px 0;
+}
+#attachment-chips.hidden { display: none; }
+
+.attach-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.attach-chip.error { border-color: var(--danger); }
+
+.attach-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.attach-icon { font-size: 16px; line-height: 1; flex: 0 0 auto; }
+.attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-error {
+  color: var(--danger);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+.attach-remove {
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+.attach-remove:hover { color: var(--danger); border: none; }
+
+#btn-attach {
+  padding: 4px 10px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+/* ---------- Speech: mic (STT) + speaker (TTS) buttons in the input row ---------- */
+#input-buttons-top { display: flex; gap: 6px; }
+
+.speech-btn {
+  padding: 4px 10px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+/* Mic: red pulsing state while recording. */
+#btn-mic.recording {
+  border-color: var(--danger);
+  color: var(--danger);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { background: rgba(247, 118, 142, 0.12); box-shadow: 0 0 0 0 rgba(247, 118, 142, 0.35); }
+  50% { background: rgba(247, 118, 142, 0.3); box-shadow: 0 0 0 5px rgba(247, 118, 142, 0); }
+}
+
+/* Mic: "transcribing…" state (spinner glyph, muted). */
+#btn-mic.transcribing {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: none;
+}
+
+/* Speaker toggle: highlighted while TTS is enabled. */
+#btn-tts.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(122, 162, 247, 0.12);
+}
+
+/* Speaker icon on a completed assistant bubble (play/replay/stop). */
+.msg-speak {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 6px;
+  opacity: 0.55;
+}
+.msg-speak:hover { opacity: 1; border-color: var(--accent); }
+.msg-speak.speaking {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(122, 162, 247, 0.14);
+}
+
+/* ---------- Speech: Settings overlay rows + status lines ---------- */
+.speech-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.speech-row-label {
+  flex: 0 0 118px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.speech-row input[type="text"],
+.speech-row input[type="password"] {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.speech-row input:focus { outline: 1px solid var(--accent); }
+
+.speech-select {
+  flex: 1;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.speech-status {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--border);
+  word-break: break-word;
+}
+.speech-status.ready { color: var(--ok); border-color: var(--ok); }
+.speech-status.notready { color: var(--danger); border-color: var(--danger); }
+
+/* ---------- context-usage meter (chat pane) — item 23 ---------- */
+/* A small tinted box in the TOP-LEFT corner of the chat window (absolutely
+   positioned over the messages area). The used/max text is ALWAYS visible
+   (semi-opaque); hovering only makes the whole box fully opaque. A thin
+   vertical gauge on the RIGHT edge fills bottom-to-top with the usage %
+   (green/yellow/red, same thresholds as the horizontal track). */
+#context-meter {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 158px;
+  padding: 4px 6px 4px 8px;
+  background: rgba(20, 20, 31, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  pointer-events: auto;
+  transition: background 0.15s ease;
+}
+#context-meter.hidden { display: none; }
+
+/* Item 23: hover only changes the box's opacity (the text is always shown). */
+#context-meter:hover { background: rgba(20, 20, 31, 0.96); }
+
+.context-meter-track {
+  flex: 1;
+  height: 6px;
+  background: #14141f;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.context-meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  transition: width 0.25s ease, background 0.25s ease;
+}
+.context-meter-fill.green { background: var(--ok); }
+.context-meter-fill.yellow { background: #e0af68; }
+.context-meter-fill.red { background: var(--danger); }
+
+/* Item 23: the used/max text is ALWAYS visible (semi-opaque at rest, fully
+   opaque when the box is hovered). */
+#context-meter-text {
+  flex: 0 0 auto;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  opacity: 0.75;
+  transition: opacity 0.15s ease;
+}
+#context-meter:hover #context-meter-text { opacity: 1; }
+
+/* Item 23: the right-edge vertical percent gauge. The fill grows from the
+   BOTTOM (the column is reversed) to `pct`% of the track's height. */
+#context-meter-gauge {
+  flex: 0 0 auto;
+  width: 6px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column-reverse;
+  background: #14141f;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.context-meter-gauge-fill {
+  width: 100%;
+  height: 0%;
+  transition: height 0.25s ease, background 0.25s ease;
+}
+.context-meter-gauge-fill.green { background: var(--ok); }
+.context-meter-gauge-fill.yellow { background: #e0af68; }
+.context-meter-gauge-fill.red { background: var(--danger); }
+
+/* ---------- Phase 5 (Subtask 6): dockable Context panel ---------- */
+.context-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 12px;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.context-panel-header {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.context-panel-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.context-panel-meter .context-meter-track { height: 10px; }
+
+.context-panel-meter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.context-panel-meter-text { font-family: ui-monospace, monospace; }
+.context-panel-meter-pct { font-family: ui-monospace, monospace; }
+
+.context-panel-section {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.context-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.context-panel-empty {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+/* error state for the context item list (a failed refresh). */
+.context-panel-empty.error {
+  color: var(--danger);
+  border-color: var(--danger);
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.context-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.context-item-icon { flex: 0 0 auto; font-size: 16px; }
+
+/* a thumbnail (image / PDF page-1) in place of the kind icon. */
+.context-item-thumb {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  cursor: zoom-in;
+}
+
+/* an unloaded context item is dimmed. */
+.context-item-row.unloaded { opacity: 0.55; }
+.context-item-row.unloaded .context-item-thumb { filter: grayscale(0.6); }
+
+.context-item-body { flex: 1; min-width: 0; }
+
+.context-item-name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-item-meta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-item-remove {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.context-item-remove:hover { border-color: var(--danger); color: var(--danger); }
+
+.context-panel-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.context-panel-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.context-panel-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.context-panel-mode select,
+.context-panel-mode input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.context-panel-mode select { flex: 1; }
+.context-panel-mode input { width: 90px; }
+
+.context-panel-save { display: flex; }
+.context-panel-save button { padding: 5px 14px; font-size: 12px; }
+
+/* ---------- Phase 3 (Part C): thinking / reasoning display ---------- */
+
+/* Thinking bubble in the chat (bubble mode). Sits above the assistant's text
+   bubble, collapsed by default; click the header to expand the streamed text. */
+.thinking-bubble {
+  align-self: flex-start;
+  max-width: 85%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  overflow: hidden;
+  /* overflow:hidden gives this flex item an implicit min-size of 0,
+     so the column layout could compress it as messages accumulate. Never
+     shrink — the header must stay fully clickable at any chat length. */
+  flex-shrink: 0;
+}
+
+.thinking-bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  color: var(--muted);
+  /* keep a stable, clickable width for icon + label + caret. */
+  min-width: 140px;
+  flex: 0 0 auto;
+}
+
+.thinking-bubble-header:hover { color: var(--text); }
+
+.thinking-bubble-icon { font-size: 13px; }
+
+.thinking-bubble-label { flex: 1; }
+
+.thinking-bubble-caret {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Subtle pulse on the label while thinking is streaming. */
+.thinking-bubble.streaming .thinking-bubble-label {
+  animation: thinking-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* Expanded body: plain text, monospace, scrollable, max-height ~300px. */
+.thinking-bubble-body {
+  display: none;
+  margin: 0 10px 8px;
+  padding: 8px 10px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
+.thinking-bubble.expanded .thinking-bubble-body { display: block; }
+
+/* Thinking panel (window mode): the dockable panel's content. */
+.thinking-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 12px;
+  gap: 10px;
+}
+/* Hide the Thinking panel entirely when there is no thinking content, so the
+   "🧠 Thinking" header never shows with nothing behind it. Toggled by
+   renderThinkingPanel() in renderer.js. The extra `.active` keeps this rule
+   above `.panel-container.active { display: block }` in specificity. */
+.panel-container.active.thinking-panel-empty {
+  display: none;
+}
+
+.thinking-panel-header {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.thinking-panel-note {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.thinking-panel-note.hidden { display: none; }
+
+.thinking-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
+.thinking-panel-body.hidden { display: none; }
+
+/* A subtle left-border pulse while the stream is live. */
+.thinking-panel-body.streaming {
+  border-left: 3px solid var(--accent);
+  animation: thinking-panel-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes thinking-panel-pulse {
+  0%, 100% { border-left-color: var(--accent); }
+  50% { border-left-color: transparent; }
+}
+
+/* ---------- Settings (the old in-window overlay is gone; item 33 removed the
+   title-bar gear — Settings opens via the Window menu) ---------- */
+
+#settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 18, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+#settings-overlay.hidden { display: none; }
+
+#settings-panel {
+  width: min(440px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+#settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+#settings-title { font-weight: 700; font-size: 15px; }
+
+#settings-header #btn-settings-close {
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.settings-section-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.settings-radio:hover { border-color: var(--accent); }
+
+.settings-radio input { margin: 0; }
+
+/* ---------- Memory graph panel (MCP memory server) ---------- */
+/* A dockable panel: header (title + Refresh), a status line, the
+   force-directed graph (cytoscape), and a click-to-edit form. */
+.memory-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* Item 32 (memorygraph.png): the panel is the SAME element as .panel-container,
+   whose `.active { display: block }` rule (higher specificity) used to win and
+   collapse the flex column — so the graph never got a real height and could
+   not fill the render area. This higher-specificity rule restores the flex
+   layout whenever the memory panel is the active tab. */
+.panel-container.active.memory-panel { display: flex; }
+
+.memory-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.memory-panel-title { font-weight: 700; }
+
+/* Item 36: the scope dropdown (global / per-agent) in the panel header. */
+.memory-panel-scope {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 200px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.memory-panel-refresh {
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.memory-panel-refresh:disabled { opacity: 0.5; cursor: default; }
+
+.memory-panel-status {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.memory-panel-status.error { color: var(--danger); }
+
+/* The graph canvas fills ALL the remaining space above the edit form
+   (item 32: no minimum — it must use every available pixel). */
+.memory-panel-graph {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+/* Cytoscape renders its own canvas; make sure it fills the container. */
+.memory-panel-graph .cytoscape {
+  width: 100%;
+  height: 100%;
+}
+
+/* Edit form (hidden until a node is clicked). */
+.memory-panel-edit {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  max-height: 45%;
+  overflow-y: auto;
+}
+
+.memory-panel-edit.hidden { display: none; }
+
+.memory-panel-edit-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.memory-panel-edit-text {
+  width: 100%;
+  resize: vertical;
+  min-height: 70px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+}
+
+.memory-panel-edit-text:focus { outline: none; border-color: var(--accent); }
+
+.memory-panel-edit-status {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 14px;
+}
+
+.memory-panel-edit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.memory-panel-edit-actions button {
+  padding: 4px 14px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.memory-panel-edit-actions button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.memory-panel-edit-actions button.danger:hover {
+  background: var(--danger);
+  color: #101018;
+}
+
+.memory-panel-edit-actions button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- Memory-access indicator (chat status area) ---------- */
+/* A small transient chip shown while the agent uses a memory-server tool.
+   It fades out after a few seconds (or when the task ends). */
+#memory-chip {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #2a2440;
+  border: 1px solid #5a4a8a;
+  border-radius: 10px;
+  color: #d8c8ff;
+  animation: memory-chip-fade 4s ease-in-out forwards;
+}
+
+#memory-chip.hidden { display: none; }
+
+@keyframes memory-chip-fade {
+  0% { opacity: 0; transform: translateY(2px); }
+  8% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- context-notification chip (chat status area) ---------- */
+/* A small transient chip shown when the model unloads/reloads an attachment
+   from context. It fades out after a few seconds (like the memory chip). */
+#context-chip {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #1f3a2e;
+  border: 1px solid #3a7a5a;
+  border-radius: 10px;
+  color: #bfe8d0;
+  animation: context-chip-fade 4s ease-in-out forwards;
+}
+
+#context-chip.hidden { display: none; }
+
+@keyframes context-chip-fade {
+  0% { opacity: 0; transform: translateY(2px); }
+  8% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- attachment thumbnails in the user bubble ---------- */
+/* A strip of thumbnails rendered ABOVE the sent text in a user message. */
+.msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.msg-attachment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.msg-attachment-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 5px;
+  cursor: zoom-in;
+  flex: 0 0 auto;
+}
+
+.msg-attachment-icon {
+  font-size: 20px;
+  flex: 0 0 auto;
+}
+
+.msg-attachment-name {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Profile pictures (chat avatars) ---------- */
+/* A small rounded avatar beside user/assistant bubbles. The user bubble is
+   flex row-reverse, so the avatar automatically lands on the right; the
+   assistant's lands on the left. */
+.msg.user,
+.msg.assistant {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.msg.user { flex-direction: row-reverse; }
+
+.msg-avatar {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  margin-top: 2px;
+}
+
+.msg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Fallback: a colored circle with the first letter (or a default emoji). */
+.msg-avatar.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #101018;
+}
+
+.msg-avatar.user.fallback {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.msg-avatar.assistant.fallback {
+  background: #9ece6a;
+  border-color: #9ece6a;
+}
+
+/* The user fallback is an emoji (👤), not a bold initial — render it like an
+   icon (no heavy weight, slightly larger so it fills the circle). */
+.msg-avatar.user.fallback {
+  font-weight: 400;
+  font-size: 15px;
+  color: #101018;
+}
+
+/* The .msg-content wrapper holds the body + meta so the avatar sits beside
+   the whole bubble. */
+.msg-content {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* ---------- Item 17: bubble edit/delete controls (item 9: overlay) ---------- */
+/* Hover actions on a bubble (Edit ✎ / Delete 🗑). Hidden until the bubble is
+   hovered; a bubble without a message id never gets these (attachMsgControls
+   is only called for id'd bubbles). Item 9: the buttons are ABSOLUTELY
+   positioned over the top-right corner of the bubble — they draw OVER the
+   text instead of taking layout space, so hovering a large bubble can no
+   longer reflow word wrapping. */
+.msg-actions {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  align-items: center;
+  gap: 2px;
+  z-index: 5;
+}
+
+/* A semi-opaque backdrop so the buttons stay legible over any text. */
+.msg-actions::before {
+  content: '';
+  position: absolute;
+  inset: -3px -4px;
+  background: rgba(20, 20, 31, 0.78);
+  border-radius: 5px;
+  z-index: -1;
+}
+
+.msg:hover > .msg-actions { display: flex; }
+
+.msg-actions button {
+  padding: 1px 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.msg-actions button:hover { border-color: var(--accent); color: var(--text); }
+.msg.user .msg-actions button:hover { border-color: #101018; color: #101018; }
+.msg-actions .msg-action-delete:hover { border-color: var(--danger); color: var(--danger); }
+
+/* The edit textarea (replaces the bubble body while editing). */
+.msg-edit-textarea {
+  width: 100%;
+  min-height: 60px;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.msg.user .msg-edit-textarea { background: #101018; color: #e5e5f0; }
+
+.msg-edit-textarea:focus { outline: none; }
+
+.msg-edit-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.msg-edit-actions button {
+  padding: 3px 12px;
+  font-size: 12px;
+}
+
+/* ---------- Character card editor panel (dockable) ---------- */
+.character-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.character-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-panel-title {
+  font-weight: 700;
+  flex: 1;
+}
+
+.character-panel-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.character-panel-btn:hover { border-color: var(--accent); }
+.character-panel-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+.character-panel-path {
+  flex: 0 0 auto;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.character-panel-path.warn { color: var(--danger); border-color: var(--danger); }
+
+.character-panel-status {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 16px;
+}
+
+.character-panel-status.error { color: var(--danger); }
+
+/* The scrollable form body. */
+.character-panel-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.character-panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.character-panel-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.character-panel-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+.character-panel-input:focus { outline: none; border-color: var(--accent); }
+
+/* The system prompt is the most important field — make it stand out. */
+.character-panel-field:has(.character-panel-input[data-field="systemPrompt"]) .character-panel-label {
+  color: var(--accent);
+}
+
+.character-panel-save-row {
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.character-panel-save {
+  padding: 6px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: #101018;
+  cursor: pointer;
+}
+
+.character-panel-save:hover { filter: brightness(1.1); }
+.character-panel-save:disabled { opacity: 0.5; cursor: default; }
+
+/* Avatar pickers. */
+.character-panel-avatars {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.character-panel-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.character-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-avatar-label {
+  flex: 0 0 70px;
+  font-size: 12px;
+}
+
+.character-avatar-thumb {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.character-avatar-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ---------- MCP servers panel (read-only status of internal + external
+   MCP servers: status dot, kind badge, transport, expandable tool list) ---------- */
+.mcp-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.mcp-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.mcp-panel-title { font-weight: 700; }
+
+.mcp-panel-refresh {
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.mcp-panel-refresh:disabled { opacity: 0.5; cursor: default; }
+
+/* The scrollable server list fills the space between header and hint. */
+.mcp-panel-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.mcp-panel-empty {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 12px 4px;
+}
+
+/* Hint line: internal server URL + masked bearer token. */
+.mcp-panel-hint {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  word-break: break-all;
+}
+
+.mcp-panel-hint.error { color: var(--danger); }
+
+/* One server row (header line + collapsible detail). */
+.mcp-server-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.mcp-server-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mcp-server-head:hover { background: rgba(122, 162, 247, 0.08); }
+
+/* Status dot: green connected / red error / gray not started. */
+.mcp-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.mcp-dot-connected { background: var(--ok); }
+.mcp-dot-error { background: var(--danger); }
+.mcp-dot-not-started { background: #6a6a80; }
+
+.mcp-server-name {
+  flex: 1 1 auto;
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kind badge (internal / external). */
+.mcp-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.mcp-badge-internal {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.mcp-server-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mcp-caret {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Collapsible detail (transport, error, tool list). */
+.mcp-server-detail {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.mcp-server-row.open .mcp-server-detail { display: flex; }
+
+.mcp-server-transport {
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.mcp-server-error {
+  font-size: 11px;
+  color: var(--danger);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.mcp-tools-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mcp-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.mcp-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.mcp-tool-name {
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.mcp-tool-desc {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-tools-none {
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ---------- Multi-agent (Phase 4): chat list (past chats) ---------- */
+/* The chat list is a DOCKABLE TAB alongside 'Chat' (Panels.register 'chats').
+   Each entry shows the title, last activity, the active agents (avatars +
+   names for multi-agent; the subagent for spawned chats; a "closed" badge
+   for closed spawned chats), and a current-chat indicator. Clicking a row
+   opens that chat (including closed spawned chats — still readable). */
+
+#chat-list {
+  background: var(--panel);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#chat-list.hidden { display: none; }
+
+#chat-list-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+#chat-list-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#chat-list-spacer {
+  flex: 1;
+}
+
+#btn-chat-new,
+#btn-chat-list-close {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#btn-chat-new:hover,
+#btn-chat-list-close:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#chat-list-items {
+  overflow-y: auto;
+  padding: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-list-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+
+.chat-list-row:hover {
+  background: var(--bg);
+}
+
+/* The current chat: accent left border + a "current" badge. */
+.chat-list-row.active {
+  background: var(--bg);
+  border-left-color: var(--accent);
+}
+
+.chat-list-row.closed {
+  opacity: 0.75;
+}
+
+/* Title line: title + (current/closed badges) + date + delete. */
+.chat-list-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-list-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-list-current {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 1.5;
+}
+
+.chat-list-closed {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 1.5;
+}
+
+.chat-list-date {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Agents line: a "group" tag (spawned chats) + per-agent avatar + name chips. */
+.chat-list-agents {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 0;
+}
+
+.chat-list-group-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #e0af68;
+  border: 1px solid #e0af68;
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 1.5;
+}
+
+.chat-list-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1px 6px 1px 2px;
+}
+
+.chat-list-agent-name {
+  white-space: nowrap;
+}
+
+.chat-list-delete {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  opacity: 0;
+}
+
+.chat-list-row:hover .chat-list-delete {
+  opacity: 1;
+}
+
+.chat-list-delete:hover {
+  color: var(--danger, #f7768e);
+}
+
+.chat-list-empty {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+  text-align: center;
+}
+
+/* Terminal approval rework (spec §6): pending-approvals badge in the chat list.
+   Shows each deferred request with its FULL command + cwd and four buttons
+   (Allow, Deny, Always, Never). Rendered per chat when there are pending
+   approvals. */
+.chat-list-pending-badge {
+  margin-top: 8px;
+  padding: 8px;
+  background: rgba(232, 199, 102, 0.15);
+  border: 1px solid #8a6d1a;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-list-pending-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-list-pending-command {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.chat-list-pending-cwd {
+  font-size: 10px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.chat-list-pending-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.chat-list-pending-buttons button {
+  flex: 1 1 auto;
+  min-width: 50px;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.chat-list-pending-buttons button:hover {
+  filter: brightness(1.1);
+}
+
+/* ---------- Multi-agent (Phase 4): agent avatars (chat list + group) ---------- */
+/* A small rounded avatar for an agent (pool avatar image, or a colored
+   initial fallback). Used in the chat list, the group members list, and on
+   attributed assistant bubbles. */
+.agent-avatar {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.agent-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.agent-avatar.fallback {
+  font-size: 11px;
+  font-weight: 700;
+  color: #101018;
+  background: #9ece6a;
+  border-color: #9ece6a;
+}
+
+/* ---------- Multi-agent (Phase 4): group bar (floor + speaking + controls) ---------- */
+/* Shown only when the active chat is a spawned (group) chat. The status row
+   holds the live floor chip + the "who's speaking" chip + the ⚙ Group toggle;
+   the controls (toggled by ⚙) hold the reply strategy + generation handling
+   dropdowns, the current members list, and the add-member row. */
+#group-bar {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+#group-bar.hidden { display: none; }
+
+#group-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+}
+
+#group-status-spacer {
+  flex: 1;
+}
+
+.group-chip {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #243a4a;
+  border: 1px solid #3a7a9a;
+  color: #bfe8f8;
+}
+
+.group-chip.hidden { display: none; }
+
+/* ---------- ST-style rework: per-chat character selector ---------- */
+/* A slim bar between the messages and the group bar. "🎭 <name>" opens a
+   popover (absolutely positioned under the button) listing every character;
+   picking one calls chatSetCharacter (main persists + emits character-changed). */
+#char-bar {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  padding: 2px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative; /* anchor for the character popover */
+}
+
+#char-bar.hidden { display: none; }
+
+#btn-char-select {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 2px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#btn-char-select:hover { border-color: #3a7a9a; }
+
+#char-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 10px;
+  z-index: 60;
+  width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  padding: 4px;
+}
+
+#char-popover.hidden { display: none; }
+
+.char-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.char-row:hover { background: rgba(58, 122, 154, 0.2); }
+
+.char-row.current { outline: 1px solid #3a7a9a; }
+
+.char-row .char-name { font-weight: 600; font-size: 12px; }
+
+.char-row .char-desc {
+  color: var(--muted, #888);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.char-row > div { min-width: 0; flex: 1; }
+
+#btn-group-toggle {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 2px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#btn-group-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#group-controls {
+  border-top: 1px solid var(--border);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+#group-controls.hidden { display: none; }
+
+.group-controls-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.group-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.group-field select {
+  font-size: 12px;
+  padding: 4px 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: inherit;
+  min-width: 180px;
+}
+
+.group-field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* The current members list (SillyTavern pattern): per-member avatar + name +
+   mute / reorder up-down / info / remove buttons. */
+#group-members {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.group-member.muted {
+  opacity: 0.6;
+}
+
+.group-member .agent-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+.group-member-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-member-muted-tag {
+  flex: 0 0 auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 1.5;
+}
+
+.group-member-btns {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.group-member-btn {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.group-member-btn:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--text);
+  background: var(--panel);
+}
+
+.group-member-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.group-member-btn-remove:hover:not(:disabled) {
+  color: var(--danger, #f7768e);
+  border-color: var(--danger, #f7768e);
+}
+
+/* ---------- Multi-agent (Phase 4): message attribution + notices ---------- */
+/* Assistant bubbles in a group chat show the agent's name above the body
+   (the avatar sits beside the bubble, like the user/assistant avatars). */
+.msg-agent-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+/* System notices (name: 'system'): dim/italic, centered, distinct from
+   normal messages (no avatar, no bubble background). */
+.msg.system-notice {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0;
+}
+
+.msg.system-notice .msg-content {
+  flex: 0 1 auto;
+  max-width: 80%;
+}
+
+.msg.system-notice .msg-body {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Item 7 (passing.png): a pass is TRANSPARENT to the chat window — no bubble,
+   avatar, or name line. The only visual cue is this small dim meta line
+   ("· researcher passed"), centered in the chat area. */
+.pass-notice {
+  margin: 6px auto;
+  width: fit-content;
+  max-width: 80%;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+/* ---------- Multi-agent (task system): Tasks panel + checklist ---------- */
+/* The dockable Tasks panel: header (title + Refresh), one-line summary, and
+   the scrollable monospace checklist. Matches the dark theme. */
+.task-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.task-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.task-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.task-panel-refresh {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+
+/* The one-line progress summary (e.g. "5/9 done, 1 in progress, 1 blocked"). */
+.task-panel-summary {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+/* The scrollable checklist area. */
+.task-panel-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+
+.task-panel-empty {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+  text-align: center;
+}
+
+/* The rendered checklist (task_list format): monospace so the 2-space
+   indents + status glyphs ([ ] [x] [~] [!]) line up. Used both in the Tasks
+   panel and in-chat (a task_list tool result). */
+.task-checklist {
+  margin: 0;
+  font-family: var(--mono, ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* ---------- Multi-agent (agent pool): spawn/end indicator chip ---------- */
+/* A small transient chip shown when a subagent is spawned or ends. It fades
+   out after a few seconds (like the memory/context chips). */
+#agent-chip {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: #243a4a;
+  border: 1px solid #3a7a9a;
+  border-radius: 10px;
+  color: #bfe8f8;
+  animation: agent-chip-fade 4s ease-in-out forwards;
+}
+
+#agent-chip.hidden { display: none; }
+
+@keyframes agent-chip-fade {
+  0% { opacity: 0; transform: translateY(2px); }
+  8% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Multi-agent (agent pool): Agents panel (pool + presets) ---------- */
+/* The dockable Agents panel: header (title + New agent), a transient status
+   line, the scrollable agent list, a presets section header, and the
+   scrollable presets list. Matches the dark theme; the lists scroll (themed
+   scrollbars) since the content can be tall. */
+.agents-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  position: relative;
+}
+
+.agents-panel-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agents-panel-new {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+
+/* The transient save-status line (cleared after a few seconds). */
+.agents-panel-status {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.agents-panel-status:empty { display: none; }
+
+/* The presets section header (title + New preset). */
+.agents-panel-section {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-panel-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* The scrollable agent / presets lists. */
+.agents-panel-list {
+  flex: 1 1 auto;
+  min-height: 60px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+
+.agents-panel-empty {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+  text-align: center;
+}
+
+/* One agent / preset row. */
+.agents-row {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.agents-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.agents-row-head:hover { background: rgba(122, 162, 247, 0.08); border-radius: 4px; }
+
+.agents-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.agents-row-persona {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Badges (model / spawnable / preset / params). */
+.agents-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.agents-badge-model { color: var(--accent); border-color: var(--accent); }
+.agents-badge-spawnable { color: #9ece6a; border-color: #9ece6a; }
+.agents-badge-main { color: var(--muted); }
+.agents-badge-preset { color: #e0af68; border-color: #e0af68; }
+.agents-badge-params { color: var(--muted); }
+
+/* ST-style rework: the client-side search filter above the character list. */
+.agents-panel-search {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-panel-search-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Per-character action row (＋ Chat / ⭐ Main / 🗑 Delete) under the name. */
+.agents-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.agents-row-btn {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.agents-row-btn-remove { color: #e06c75; }
+.agents-row-btn-remove:hover { border-color: #e06c75; }
+
+/* ---------- Multi-agent (agent pool): the agent / preset editor overlay ---------- */
+/* A modal-like overlay inside the panel (positioned over the panel content).
+   The form has labeled fields + Save/Cancel buttons. */
+.agents-editor-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  z-index: 10;
+}
+
+/* The ✕ anchors to the top-right corner of the editor panel itself (the
+   .agents-editor-wrap is position:relative), so it moves with the panel and
+   never sits in the app window's corner. It stays a sibling of the scrolling
+   form, so it remains visible while the content scrolls, and closes via the
+   same path as the Cancel button (the openCharacterEditorOverlay tracker). */
+.agents-editor-float-close {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  z-index: 30;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+
+.agents-editor-float-close:hover {
+  border-color: #e06c75;
+  color: #e06c75;
+  background: var(--bg);
+  transform: scale(1.08);
+}
+
+.agents-editor {
+  width: 100%;
+  max-width: 340px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agents-editor-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Phase 4 polish: the agent editor follows the character-tab pattern —
+   a header (large avatar + name + info badges), an action icon row, then
+   the fields. The editor is scrollable (themed scrollbars). */
+.agents-editor {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+/* Wrapper around the character-editor form: position:relative so the ✕ can
+   anchor to the panel's own top-right corner, capped at the overlay height
+   so the inner form (the scroller) stays inside it. */
+.agents-editor-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Inside the wrap the form is the scroller (the standalone max-height rule
+   above would resolve against the auto-height wrap and do nothing). */
+.agents-editor-wrap .agents-editor {
+  max-height: none;
+  min-height: 0;
+}
+
+.agents-editor-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.agents-editor-avatar {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Fix 1: the profile picture doubles as the file-picker button. */
+.agents-editor-avatar {
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.agents-editor-avatar:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.agents-editor-avatar.picking {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.agents-editor-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.agents-editor-avatar.fallback {
+  font-size: 24px;
+  font-weight: 700;
+  color: #101018;
+  background: #9ece6a;
+  border-color: #9ece6a;
+}
+
+.agents-editor-header-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agents-editor-header-text .agents-editor-title {
+  font-size: 15px;
+}
+
+.agents-editor-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The action icon row (Save / Delete / Cancel). */
+.agents-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.agents-editor-delete {
+  font-size: 12px;
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--danger, #f7768e);
+  border: 1px solid var(--danger, #f7768e);
+  border-radius: 5px;
+}
+
+.agents-editor-delete:hover {
+  background: rgba(247, 118, 142, 0.12);
+}
+
+.agents-editor-delete:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.agents-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.agents-field-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.agents-field-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.agents-input {
+  font-size: 12px;
+  padding: 5px 7px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: inherit;
+}
+
+.agents-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.agents-textarea {
+  /* Height is managed by autoGrowTextarea() (renderer.js): the field grows to
+     show ALL of its content, so manual resizing is disabled to keep it that way. */
+  resize: none;
+  min-height: 60px;
+  font-family: inherit;
+}
+
+/* Item 11/19: the per-agent tool trees (allowed-tools checklist +
+   auto-approved tools). A category-grouped list of checkbox rows. */
+.agents-tool-tree { gap: 4px; }
+
+.agents-tool-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.agents-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.agents-tree-group {
+  border-bottom: 1px solid var(--border);
+  padding: 2px 0;
+}
+
+.agents-tree-group:last-child { border-bottom: none; }
+
+.agents-tree-group summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 3px 4px;
+  user-select: none;
+  list-style: none;
+}
+
+.agents-tree-group summary::-webkit-details-marker { display: none; }
+
+.agents-tree-group summary::before {
+  content: '▸';
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.agents-tree-group[open] summary::before { transform: rotate(90deg); }
+
+.agents-tree-group input[type='checkbox'] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.agents-tree-rows {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 4px 18px;
+}
+
+.agents-tree-row {
+  display: grid;
+  grid-template-columns: auto minmax(130px, max-content) auto 1fr;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.agents-tree-row:hover { background: rgba(255, 255, 255, 0.04); }
+
+.agents-tree-name { font-family: monospace; font-size: 11.5px; }
+
+.agents-tree-gated {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.agents-tree-desc {
+  font-size: 10.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The avatar clear/reset badge at the profile picture's corner (shown only
+   while an avatar is set). Picking happens by clicking the picture itself —
+   there is no pick/browse/path row in the form. */
+.agents-editor-avatar-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.agents-avatar-clear {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+.agents-avatar-clear.visible { display: flex; }
+.agents-avatar-clear:hover { border-color: #e06c75; color: #e06c75; }
+
+/* Item 30: the pointer note left in the Character panel. */
+.character-panel-avatar-note {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 6px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+
+.agents-editor-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.agents-editor-save {
+  font-size: 12px;
+  padding: 4px 12px;
+  background: var(--accent);
+  color: #1e1e2e;
+  border: none;
+  border-radius: 5px;
+  font-weight: 600;
+}
+
+.agents-editor-save:hover { filter: brightness(1.1); }
+.agents-editor-save:disabled { opacity: 0.6; cursor: default; }
+
+.agents-editor-cancel {
+  font-size: 12px;
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.agents-editor-cancel:hover { color: var(--text); border-color: var(--muted); }

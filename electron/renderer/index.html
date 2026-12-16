@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:" />
+    <title>Assistant</title>
+    <link rel="stylesheet" href="xterm/xterm.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- App chrome: a slim title bar with the "Reset layout" affordance.
+           Not a dockable panel — it is always present at the top. -->
+      <div id="title-bar">
+        <span id="title-bar-label">Assistant</span>
+        <span id="title-bar-spacer"></span>
+        <button id="btn-reset-layout" title="Reset the panel layout to defaults">Reset layout</button>
+      </div>
+
+      <!-- Docking manager: docked regions + resize dividers. -->
+      <div id="dock-root"></div>
+
+      <!-- Docking manager: floating panels layer (overlaps docked content). -->
+      <div id="float-layer"></div>
+
+      <!-- The terminal and chat panes. renderer.js moves each whole pane element
+           into a dockable panel at startup (see Panels.register for 'terminal'
+           and 'chat'). They stay in the DOM until then so getElementById works
+           before Panels.init() runs. -->
+      <!-- M2: terminal pane (tabs). Moved into a dockable panel by renderer.js. -->
+      <div id="terminal-pane">
+        <div id="tab-bar">
+          <div id="tabs"></div>
+          <button id="btn-new-tab" title="New terminal">+</button>
+          <!-- M9: open the Wayland setup view -->
+          <button id="btn-setup" title="Wayland setup">⚙</button>
+        </div>
+        <div id="terminal-views"></div>
+      </div>
+      <!-- M1: chat pane. P1.4: now a <template> — each open chat gets its own
+           cloned instance (the ChatView class in chat-view.js) inside a
+           dockable tab (panel id `chat:<chatId>`). The static #chat-pane div is
+           gone; renderer.js builds the per-chat DOM from this template. -->
+      <template id="chat-pane-template">
+        <!-- Wrapper is positioned so the scroll-to-bottom button can float over
+             the messages area (an absolutely-positioned child of a scroll
+             container would scroll with the content). -->
+        <div id="messages-wrap">
+          <div id="messages"></div>
+          <button id="btn-scroll-bottom" class="hidden" title="Scroll to bottom">↓</button>
+          <!-- context-usage meter (item 23): a small box in the TOP-LEFT corner
+               of the chat window. The used/max text is ALWAYS visible; hovering
+               only makes the whole box opaque. A thin vertical gauge on the
+               RIGHT edge fills bottom-to-top with the usage percentage
+               (green/yellow/red, same thresholds as the horizontal track). -->
+          <div id="context-meter" class="hidden" title="">
+            <div id="context-meter-track">
+              <div id="context-meter-fill"></div>
+            </div>
+            <span id="context-meter-text">0 / 0</span>
+            <div id="context-meter-gauge" title="Context used">
+              <div id="context-meter-gauge-fill"></div>
+            </div>
+          </div>
+        </div>
+        <!-- ST-style rework: per-chat main-character selector. A slim bar above
+             the group bar; "🎭 <name>" opens a popover listing every character
+             (characters:list). Hidden until the store has at least one
+             character (pre-migration → legacy behavior, no bar). -->
+        <div id="char-bar" class="hidden">
+          <button id="btn-char-select" title="Choose who you're talking to">🎭 —</button>
+          <span id="char-popover" class="hidden"></span>
+        </div>
+        <!-- Multi-agent (Phase 4): group status + controls. Shown only when the
+             active chat is a spawned (group) chat. The status row shows the live
+             floor holder + who's speaking; the ⚙ button toggles the group
+             controls (reply strategy, generation handling, members, add member). -->
+        <div id="group-bar" class="hidden">
+          <div id="group-status">
+            <span id="group-floor-chip" class="group-chip hidden" title="Who has the floor">🎤 Floor: —</span>
+            <span id="group-speaking-chip" class="group-chip hidden" title="Who is speaking">✍️ —</span>
+            <span id="group-status-spacer"></span>
+            <button id="btn-group-toggle" title="Group controls">⚙ Group</button>
+          </div>
+          <div id="group-controls" class="hidden">
+            <div class="group-controls-row">
+              <label class="group-field">
+                <span>Reply strategy</span>
+                <select id="group-strategy">
+                  <option value="natural-order">Natural order</option>
+                </select>
+              </label>
+              <label class="group-field">
+                <span>Generation handling</span>
+                <select id="group-handling">
+                  <option value="swap-cards">Swap character cards</option>
+                </select>
+              </label>
+            </div>
+            <div id="group-members"></div>
+            <div class="group-controls-row">
+              <label class="group-field">
+                <span>Add member</span>
+                <select id="group-add-member"></select>
+              </label>
+              <button id="btn-group-add-member" title="Add a member from the agent pool">＋ Add</button>
+            </div>
+          </div>
+        </div>
+        <!-- Phase 2: activity indicator (busy state) + queue indicator -->
+        <div id="status-bar" class="hidden">
+          <span id="status-dot"></span>
+          <span id="status-text">Working…</span>
+          <!-- elapsed-time counter (the provider does not expose a
+               prompt-processing progress %, so the bar shows how long the
+               current task has been running). -->
+          <span id="status-timer" class="hidden"></span>
+          <span id="status-spacer"></span>
+          <!-- Memory panel: transient chip shown while the agent uses a
+               memory-server tool (fades after a few seconds). -->
+          <span id="memory-chip" class="hidden" title="The assistant is using long-term memory">🧠 memory</span>
+          <!-- transient chip when the model unloads/reloads an
+               attachment from context (fades after a few seconds). -->
+          <span id="context-chip" class="hidden" title="The assistant changed the conversation context">📦 context</span>
+          <!-- Multi-agent (agent pool): transient chip shown when a subagent is
+               spawned or ends (fades after a few seconds). -->
+          <span id="agent-chip" class="hidden" title="A subagent was spawned or ended">🤖 agent</span>
+          <button id="queue-indicator" class="hidden" title="Show queued messages">0 queued</button>
+        </div>
+        <!-- Phase 2: queued messages list (toggled by the queue indicator) -->
+        <div id="queue-list" class="hidden"></div>
+        <!-- Phase 2: busy-state prompt (shown when a message is sent mid-task) -->
+        <div id="busy-prompt" class="hidden">
+          <div id="busy-prompt-title">⏳ The assistant is busy</div>
+          <div id="busy-prompt-sub">A task is running. What should happen to this message?</div>
+          <div id="busy-prompt-msg"></div>
+          <div id="busy-prompt-actions">
+            <button id="btn-busy-interrupt">Interrupt</button>
+            <button id="btn-busy-queue">Queue</button>
+            <button id="btn-busy-wait">Wait</button>
+          </div>
+          <div id="busy-prompt-preserve">
+            <span class="preserve-label">If interrupting:</span>
+            <label><input type="radio" name="busy-preserve" value="preserve" checked /> Preserve partial response</label>
+            <label><input type="radio" name="busy-preserve" value="discard" /> Discard partial response</label>
+          </div>
+        </div>
+        <!-- Terminal approval rework (spec §5): four-button banner for terminal tool
+             requests. Shows FULL command, segments, and editable proposed rules with
+             checkboxes. The existing three-button banner below is for non-terminal
+             tools (mouse, etc.) and stays unchanged. -->
+        <div id="terminal-approval-banner" class="hidden">
+          <div id="terminal-approval-header">
+            <span id="terminal-approval-command"></span>
+            <span id="terminal-approval-countdown" class="hidden"></span>
+          </div>
+          <div id="terminal-approval-segments"></div>
+          <div id="terminal-approval-buttons">
+            <button id="btn-terminal-allow" title="Run this command once (no rule saved)">Allow</button>
+            <button id="btn-terminal-deny" title="Refuse this command once (no rule saved)">Deny</button>
+            <button id="btn-terminal-always" title="Save checked rules, then run">Always</button>
+            <button id="btn-terminal-never" title="Save checked rules + optional reason, then refuse">Never</button>
+          </div>
+          <div id="terminal-approval-reason" class="hidden">
+            <label for="terminal-never-reason">Reason (optional):</label>
+            <input type="text" id="terminal-never-reason" placeholder="Why should this be refused in the future?" />
+          </div>
+        </div>
+        <!-- Non-terminal approval banner (mouse, etc.) — existing behavior unchanged. -->
+        <div id="approval-banner" class="hidden">
+          <span id="approval-text"></span>
+          <!-- D9 (item 27): live auto-deny countdown. Hidden when the request
+               waits indefinitely (approval_wait_seconds = -1). Pauses while the
+               banner is hovered (the main-side timer pauses in lockstep). -->
+          <span id="approval-countdown" class="hidden"></span>
+          <button id="btn-allow">Allow</button>
+          <button id="btn-deny">Deny</button>
+          <button id="btn-auto" title="Remember this choice for next time">Always</button>
+        </div>
+        <!-- Phase 4 (Subtask 5): attachment chips (images/PDFs/text files picked
+             to attach to the next message). Hidden when empty. -->
+        <div id="attachment-chips" class="hidden"></div>
+        <div id="input-row">
+          <!-- Item 10: @-reference autocomplete dropdown (attachment names),
+               positioned above the input. Hidden unless the menu is open. -->
+          <div id="at-menu" class="hidden"></div>
+          <!-- Item 16 (D3): slash-command autocomplete dropdown (local UI
+               actions, never sent to the LLM). Same interaction model as the
+               @-menu; hidden unless the menu is open. -->
+          <div id="slash-menu" class="hidden"></div>
+          <textarea id="input" rows="2" placeholder="Ask the assistant to do something… (use @ to reference an attachment)"></textarea>
+          <div id="input-buttons">
+            <div id="input-buttons-top">
+              <button id="btn-mic" title="Dictate (speech-to-text)" class="speech-btn">🎤</button>
+              <button id="btn-attach" title="Attach files (images, PDFs, text/code)">📎</button>
+              <button id="btn-tts" title="Toggle text-to-speech" class="speech-btn">🔊</button>
+            </div>
+            <button id="btn-send">Send</button>
+            <button id="btn-stop" class="danger" title="Emergency stop">Stop</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Multi-agent (Phase 4): chat list (past chats) — its own dockable tab
+           ('Previous Chats', item 5). GLOBAL (not per-chat): one list for all
+           chats. Clicking a row opens/activates that chat's tab. -->
+      <div id="chat-list">
+        <div id="chat-list-header">
+          <span id="chat-list-title">Previous Chats</span>
+          <span id="chat-list-spacer"></span>
+          <button id="btn-chat-new" title="Start a new chat">＋ New</button>
+        </div>
+        <div id="chat-list-items"></div>
+      </div>
+
+      <!-- Item 6: drag & drop indicator (overlay over the whole window, shown
+           while files are dragged over it). GLOBAL — attaches to whichever
+           chat tab is active. -->
+      <div id="drop-indicator" class="hidden">
+        <div id="drop-indicator-inner">Drop files to attach</div>
+      </div>
+
+      <!-- M4: emergency-stop banner (hidden until the stop fires). A top-level
+           overlay (not a dockable panel) that always appears above everything. -->
+      <div id="emergency-banner" class="hidden" role="alert">
+        <span id="emergency-text">⛔ EMERGENCY STOP — agent halted</span>
+        <button id="btn-emergency-dismiss" title="Dismiss">✕</button>
+      </div>
+      <!-- Phase 2: the in-window settings overlay was removed. The
+           gear button in the title bar now opens the real settings window
+           (a separate BrowserWindow: renderer/settings.html). -->
+
+      <!-- M9: Wayland setup view (overlay; shown on first run or via the gear) -->
+      <div id="setup-overlay" class="hidden">
+        <div id="setup-panel">
+          <div id="setup-header">
+            <span id="setup-title">Wayland setup</span>
+            <button id="btn-setup-close" title="Close setup">✕</button>
+          </div>
+          <div id="setup-summary"></div>
+          <div id="setup-list"></div>
+          <div id="setup-footer">
+            <button id="btn-setup-rerun">Re-run checks</button>
+            <span id="setup-hint">
+              Fixes run in a new terminal tab (sudo will prompt for your password there).
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 8: first-run setup wizard (overlay; shown on first
+           launch). Walks through the auxiliary features (mouse/uinput, TTS,
+           STT), shows each one's current status, and offers to run the setup
+           (gated by the PermissionGate) or skip. -->
+      <div id="wizard-overlay" class="hidden">
+        <div id="wizard-panel">
+          <div id="wizard-header">
+            <span id="wizard-title">Welcome — let's get set up</span>
+            <button id="btn-wizard-close" title="Skip setup and go to the tour">Skip</button>
+          </div>
+          <div id="wizard-intro">
+            These optional features let the assistant control your mouse and
+            use your voice. Each one can be set up now or skipped — you can
+            always come back from Settings → Setup.
+          </div>
+          <div id="wizard-steps"></div>
+          <div id="wizard-log" class="hidden"></div>
+          <div id="wizard-footer">
+            <button id="btn-wizard-verify">Re-check status</button>
+            <span id="wizard-hint">
+              Setup runs in the background; “Always” remembers your choice.
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 8: guided tour (spotlight highlight + tooltip card).
+           Offered after the first-run wizard completes or is skipped. -->
+      <div id="tour-overlay" class="hidden">
+        <div id="tour-highlight"></div>
+        <div id="tour-card">
+          <div id="tour-card-title"></div>
+          <div id="tour-card-text"></div>
+          <div id="tour-card-actions">
+            <span id="tour-progress"></span>
+            <span id="tour-actions-spacer"></span>
+            <button id="btn-tour-skip">Skip tour</button>
+            <button id="btn-tour-prev" class="hidden">Back</button>
+            <button id="btn-tour-next">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 4 (Subtask 5): image lightbox (click a chat image thumbnail to
+           view it full-size). Hidden until an image is opened. -->
+      <div id="lightbox" class="hidden">
+        <img id="lightbox-img" alt="Full-size image" />
+      </div>
+    </div>
+    <script src="xterm/xterm.js"></script>
+    <script src="xterm/addon-fit.js"></script>
+    <!-- Phase 4 (Subtask 5): Markdown rendering (marked UMD + DOMPurify UMD). -->
+    <script src="marked.min.js"></script>
+    <script src="purify.min.js"></script>
+    <!-- Memory panel: force-directed graph rendering (cytoscape.js UMD). -->
+    <script src="cytoscape.min.js"></script>
+    <script src="docking.js"></script>
+    <!-- Item 16 (D3): slash-command registry. Must load BEFORE chat-view.js,
+         which reads window.SLASH_COMMANDS when wiring the per-tab menu. -->
+    <script src="slash-commands.js"></script>
+    <!-- P1.4/P1.5: per-chat view class. Must load BEFORE renderer.js, which
+         references window.ChatView when creating chat tabs. -->
+    <script src="chat-view.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

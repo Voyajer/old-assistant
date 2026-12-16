@@ -1,0 +1,36 @@
+{
+  "name": "assistant",
+  "version": "0.1.0",
+  "description": "A desktop assistant that controls the computer like a human: terminal, vision, mouse — driven by a local LLM with MCP host+client and long-term memory.",
+  "main": "dist/main/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && rm -rf dist/renderer && cp -r electron/renderer dist/renderer && mkdir -p dist/renderer/xterm && cp node_modules/@xterm/xterm/lib/xterm.js node_modules/@xterm/xterm/css/xterm.css dist/renderer/xterm/ && cp node_modules/@xterm/addon-fit/lib/addon-fit.js dist/renderer/xterm/ && cp node_modules/marked/lib/marked.umd.js dist/renderer/marked.min.js && cp node_modules/dompurify/dist/purify.min.js dist/renderer/purify.min.js && cp node_modules/cytoscape/dist/cytoscape.umd.js dist/renderer/cytoscape.min.js && cp scripts/portal-screenshot.py dist/portal-screenshot.py",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "tsc -p tests/tsconfig.json && node --test --import ./dist-tests/tests/stub-electron.js dist-tests/tests/",
+    "start": "npm run build && env -u ELECTRON_RUN_AS_NODE electron .",
+    "dev": "npm run build && env -u ELECTRON_RUN_AS_NODE electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/pngjs": "^6.0.5",
+    "electron": "^31.0.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "cytoscape": "^3.34.4",
+    "dompurify": "^3.4.17",
+    "koffi": "^3.3.6",
+    "marked": "^18.1.1",
+    "node-pty": "^1.1.0",
+    "openai": "^4.52.0",
+    "pngjs": "^7.0.0"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}

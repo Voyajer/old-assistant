@@ -1,0 +1,4 @@
+# Grant the "input" group read/write access to /dev/uinput so ydotoold
+# can create virtual input devices. The user must be in the "input" group
+# (the setup script adds them). Survives reboots (unlike a setfacl ACL).
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

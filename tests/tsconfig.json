@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "lib": ["ES2022"],
+    "outDir": "../dist-tests",
+    "rootDir": "..",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "sourceMap": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "../electron/main/context-ledger.ts", "../electron/main/context-manager.ts", "../electron/main/tokens.ts", "../electron/shared/types.ts", "../electron/main/command-parser.ts", "../electron/main/command-rules.ts", "../electron/main/pending-approvals.ts", "../electron/main/terminal-approval.ts", "../electron/main/config.ts", "../electron/main/storage.ts"],
+  "exclude": ["../node_modules", "../dist"]
+}

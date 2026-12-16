@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:" />
+    <title>Settings</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body class="settings-body">
+    <div id="settings-app">
+      <div id="settings-titlebar">
+        <span id="settings-titlebar-label">⚙ Settings</span>
+        <span id="settings-titlebar-spacer"></span>
+        <button id="btn-settings-close" title="Close settings">✕</button>
+      </div>
+
+      <div id="settings-main">
+        <!-- Section nav (left) -->
+        <nav id="settings-nav">
+          <button class="settings-nav-item active" data-section="llm">LLM</button>
+          <button class="settings-nav-item" data-section="agent">Agent</button>
+          <button class="settings-nav-item" data-section="context">Context</button>
+          <button class="settings-nav-item" data-section="chats">Chats</button>
+          <button class="settings-nav-item" data-section="skills">Skills</button>
+          <button class="settings-nav-item" data-section="mcp">MCP</button>
+          <button class="settings-nav-item" data-section="mcphost">MCP Host</button>
+          <button class="settings-nav-item" data-section="speech">Speech</button>
+          <button class="settings-nav-item" data-section="ui">UI</button>
+          <button class="settings-nav-item" data-section="character">Character</button>
+          <button class="settings-nav-item" data-section="setup">Setup</button>
+          <button class="settings-nav-item" data-section="rules">Command Rules</button>
+          <button class="settings-nav-item" data-section="reset">Reset</button>
+        </nav>
+
+        <!-- Section content (right) -->
+        <div id="settings-content">
+
+          <!-- ================= LLM ================= -->
+          <section class="settings-section-page" id="section-llm">
+            <h2>LLM</h2>
+            <p class="settings-desc">
+              The OpenAI-compatible endpoint the assistant talks to, plus the
+              sampling parameters sent with every request. Changes
+              apply to the next message — no restart needed.
+            </p>
+            <div class="settings-row">
+              <label>Provider</label>
+              <select id="llm-provider"></select>
+            </div>
+            <div class="settings-row">
+              <label>Base URL</label>
+              <input id="llm-baseurl" type="text" spellcheck="false" placeholder="http://localhost:1234/v1" />
+            </div>
+            <div class="settings-row">
+              <label>API key</label>
+              <input id="llm-apikey" type="password" spellcheck="false" placeholder="lm-studio (local) / sk-… (cloud)" />
+            </div>
+            <div class="settings-row">
+              <label>Model</label>
+              <input id="llm-model" type="text" list="llm-models-list" spellcheck="false" placeholder="local-model" />
+              <datalist id="llm-models-list"></datalist>
+              <!-- NOT a .settings-save button (no data-section) — it only refreshes the datalist. -->
+              <button id="btn-llm-loadmodels" type="button" title="Fetch the model list from the server's /v1/models endpoint">↻ Load models</button>
+              <span class="settings-hint" id="llm-models-status"></span>
+            </div>
+            <div class="settings-row">
+              <label>Context window (tokens)</label>
+              <input id="llm-contextwindow" type="number" min="1" step="1" placeholder="auto (probe / known-models table)" />
+              <span class="settings-hint">Leave empty to auto-detect.</span>
+            </div>
+            <hr class="settings-divider" />
+            <h3>Sampling parameters</h3>
+            <p class="settings-desc">
+              Only the values you set are sent to the server; empty fields are
+              omitted so providers that don't support a parameter are not broken.
+            </p>
+            <div class="settings-row">
+              <label>Temperature</label>
+              <input id="llm-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7" />
+            </div>
+            <div class="settings-row">
+              <label>Presence penalty</label>
+              <input id="llm-presencepenalty" type="number" min="-2" max="2" step="0.1" placeholder="0" />
+            </div>
+            <div class="settings-row">
+              <label>Frequency penalty</label>
+              <input id="llm-frequencypenalty" type="number" min="-2" max="2" step="0.1" placeholder="0" />
+            </div>
+            <div class="settings-row">
+              <label>Max tokens</label>
+              <input id="llm-maxtokens" type="number" min="1" step="1" placeholder="model max" />
+              <span class="settings-hint">Empty = the model's maximum.</span>
+            </div>
+            <div class="settings-row">
+              <label>Top P</label>
+              <input id="llm-topp" type="number" min="0" max="1" step="0.05" placeholder="1" />
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="llm">Save LLM</button>
+              <span class="settings-save-status" data-status="llm"></span>
+            </div>
+          </section>
+
+          <!-- ================= Agent ================= -->
+          <section class="settings-section-page" id="section-agent">
+            <h2>Agent</h2>
+            <p class="settings-desc">
+              How the agent loop behaves: step budget, timeouts, and autonomous
+              mode.
+            </p>
+            <div class="settings-row">
+              <label>Max steps per task</label>
+              <input id="agent-maxsteps" type="number" min="1" step="1" />
+            </div>
+            <div class="settings-row">
+              <label>Tool timeout (ms)</label>
+              <input id="agent-tooltimeout" type="number" min="1000" step="1000" />
+            </div>
+            <div class="settings-row">
+              <label>Approval wait (seconds)</label>
+              <input id="agent-approvalwait" type="number" min="1" step="5" />
+              <span class="settings-hint">How long a gated tool waits for your approval — shown as a live countdown in the approval banner (hovering the banner pauses it). The agent can ask to wait LONGER per call, but never shorter than this. Default 120.</span>
+            </div>
+            <div class="settings-row">
+              <label>On approval timeout</label>
+              <select id="agent-approvalontimeout">
+                <option value="defer">Defer (save for later)</option>
+                <option value="deny">Deny</option>
+              </select>
+              <span class="settings-hint">What happens when an approval countdown expires with no answer. "Defer" (default) saves the request to the pending queue so you can answer it later — the agent continues other work. "Deny" refuses the command.</span>
+            </div>
+            <div class="settings-row">
+              <label>Pending expiry (hours)</label>
+              <input id="agent-pendingexpiry" type="number" min="1" step="1" />
+              <span class="settings-hint">How long a deferred (pending) approval waits for an answer before it is marked expired and reported to the agent as a denial. Default 24.</span>
+            </div>
+            <div class="settings-row">
+              <label>Max pending approvals (per chat)</label>
+              <input id="agent-maxpending" type="number" min="1" step="1" />
+              <span class="settings-hint">Cap on deferred approvals per chat. At the cap, a new deferral reports "Deferred (queue full)" and the agent stops. Default 10.</span>
+            </div>
+            <hr class="settings-divider" />
+            <h3>Autonomous mode</h3>
+            <p class="settings-desc">
+              When enabled, the tools listed below are auto-approved (no prompt)
+              so the agent can chain routine actions without waiting. Tools NOT
+              in the list (e.g. <code>terminal</code>, <code>mouse</code>) still
+              prompt. The agent is also told it may proceed with successive
+              steps without checking in after each one.
+            </p>
+            <label class="settings-check">
+              <input id="agent-autonomous" type="checkbox" />
+              <span>Enable autonomous mode</span>
+            </label>
+            <div class="settings-row">
+              <label>Auto-approved tools</label>
+              <input id="agent-autonomous-kinds" type="text" spellcheck="false" placeholder="screenshot, time" />
+              <span class="settings-hint">Comma-separated tool names. Use “Load current tools” to see what is available. These are the DEFAULTS for newly created agents (item 19) — each agent's own auto-approved tools live in its character card (Agents panel → Auto-approved tools).</span>
+            </div>
+            <div class="settings-row">
+              <label></label>
+              <button id="btn-load-tools" class="settings-secondary">Load current tools</button>
+              <span class="settings-hint" id="tools-hint"></span>
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="agent">Save Agent</button>
+              <span class="settings-save-status" data-status="agent"></span>
+            </div>
+          </section>
+
+          <!-- ================= Context ================= -->
+          <section class="settings-section-page" id="section-context">
+            <h2>Context</h2>
+            <p class="settings-desc">
+              What happens when the context window is about to fill, and the
+              image auto-limit (moved here from the Context panel).
+            </p>
+            <div class="settings-row">
+              <label>Overflow strategy</label>
+              <select id="context-strategy">
+                <option value="cascade">cascade (evict images → summarize → truncate)</option>
+                <option value="evict-images">evict-images</option>
+                <option value="summarize">summarize</option>
+                <option value="truncate">truncate</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label>Warn threshold (fraction of max)</label>
+              <input id="context-warntreshold" type="number" min="0.1" max="1" step="0.05" />
+              <span class="settings-hint">Start acting when usage exceeds this fraction of the context window.</span>
+            </div>
+            <div class="settings-row">
+              <label>Summarize: keep recent messages</label>
+              <input id="context-summarizekeep" type="number" min="0" step="1" />
+            </div>
+            <div class="settings-row">
+              <label>Evict images: keep recent</label>
+              <input id="context-imageevictkeep" type="number" min="0" step="1" />
+            </div>
+            <hr class="settings-divider" />
+            <h3>Context pool (shared ledger)</h3>
+            <p class="settings-desc">
+              Budget for the server's total context pool across all chats:
+              before each request the app projects other chats' usage +
+              in-flight reservations + this chat's input, and condenses (or
+              queues) instead of overflowing the server.
+            </p>
+            <div class="settings-row">
+              <label>Pool tokens (n_ctx × parallel)</label>
+              <input id="context-pooltokens" type="number" min="1024" step="1024" />
+              <span class="settings-hint">The server's total context pool (e.g. 262144).</span>
+            </div>
+            <div class="settings-row">
+              <label>Condense threshold (tokens)</label>
+              <input id="context-condensethreshold" type="number" min="1024" step="1024" />
+              <span class="settings-hint">Projected usage above this condenses another chat (or queues).</span>
+            </div>
+            <div class="settings-row">
+              <label>Reserved output tokens</label>
+              <input id="context-reservedoutput" type="number" min="0" step="256" />
+              <span class="settings-hint">Output tokens reserved per in-flight request.</span>
+            </div>
+            <hr class="settings-divider" />
+            <h3>Image auto-limit</h3>
+            <p class="settings-desc">
+              Independently of the overflow strategy, evict the oldest images
+              from the context when they exceed the limit.
+            </p>
+            <label class="settings-check">
+              <input id="context-imagelimit-enabled" type="checkbox" />
+              <span>Limit images in context</span>
+            </label>
+            <div class="settings-row">
+              <label>Mode</label>
+              <select id="context-imagelimit-mode">
+                <option value="count">by count</option>
+                <option value="size">by total size (MB)</option>
+              </select>
+              <input id="context-imagelimit-value" type="number" min="1" step="1" />
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="context">Save Context</button>
+              <span class="settings-save-status" data-status="context"></span>
+            </div>
+          </section>
+
+          <!-- ================= Chats ================= -->
+          <section class="settings-section-page" id="section-chats">
+            <h2>Chats</h2>
+            <p class="settings-desc">
+              Which chat is opened at startup. (The chat store that honors
+              these arrives in a later phase; the values are persisted now.)
+            </p>
+            <div class="settings-row">
+              <label>Open mode</label>
+              <select id="chats-openmode">
+                <option value="most-recent">most-recent</option>
+                <option value="always-new">always-new</option>
+                <option value="specific">specific</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label>Default chat id</label>
+              <input id="chats-defaultid" type="text" spellcheck="false" placeholder="used when open mode is 'specific'" />
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="chats">Save Chats</button>
+              <span class="settings-save-status" data-status="chats"></span>
+            </div>
+          </section>
+
+          <!-- ================= Skills ================= -->
+          <section class="settings-section-page" id="section-skills">
+            <h2>Skills</h2>
+            <p class="settings-desc">
+              The skill system (reusable instruction sets the agent can load
+              and author) arrives in a later phase; this flag gates it.
+            </p>
+            <label class="settings-check">
+              <input id="skills-enabled" type="checkbox" />
+              <span>Enable skills</span>
+            </label>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="skills">Save Skills</button>
+              <span class="settings-save-status" data-status="skills"></span>
+            </div>
+          </section>
+
+          <!-- ================= MCP ================= -->
+          <section class="settings-section-page" id="section-mcp">
+            <h2>MCP servers</h2>
+            <p class="settings-desc">
+              Local MCP servers launched over stdio. Changes apply on the next
+              app start (servers are connected at startup).
+            </p>
+            <div id="mcp-servers-list"></div>
+            <div class="settings-row">
+              <button id="btn-mcp-add" class="settings-secondary">+ Add server</button>
+            </div>
+            <div class="settings-row">
+              <label>Memory server</label>
+              <input id="mcp-memoryserver" type="text" spellcheck="false" placeholder="memory" />
+              <span class="settings-hint">Name of the server that provides long-term memory tools.</span>
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="mcp">Save MCP</button>
+              <span class="settings-save-status" data-status="mcp"></span>
+            </div>
+          </section>
+
+          <!-- ================= MCP Host ================= -->
+          <section class="settings-section-page" id="section-mcphost">
+            <h2>MCP host</h2>
+            <p class="settings-desc">
+              Exposes the assistant's tools to other MCP clients (e.g. Zoo) on
+              127.0.0.1 only. Changes apply on the next app start.
+            </p>
+            <label class="settings-check">
+              <input id="mcphost-enabled" type="checkbox" />
+              <span>Enable the MCP host</span>
+            </label>
+            <div class="settings-row">
+              <label>Port</label>
+              <input id="mcphost-port" type="number" min="1" max="65535" step="1" />
+            </div>
+            <div class="settings-row">
+              <label>Bearer token</label>
+              <input id="mcphost-token" type="text" spellcheck="false" placeholder="random (generated at startup when empty)" />
+              <span class="settings-hint">Set a stable token so a static client config works across restarts.</span>
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="mcphost">Save MCP Host</button>
+              <span class="settings-save-status" data-status="mcphost"></span>
+            </div>
+          </section>
+
+          <!-- ================= Speech ================= -->
+          <section class="settings-section-page" id="section-speech">
+            <h2>Speech</h2>
+            <p class="settings-desc">
+              Local-first: STT uses whisper.cpp, TTS uses piper. OpenAI is a
+              secondary option. Run <code>scripts/setup-speech.sh</code> to
+              install the local tooling + models. (Moved here from the old
+              in-window settings overlay.)
+            </p>
+            <h3>STT (speech-to-text)</h3>
+            <div class="settings-row">
+              <label>Provider</label>
+              <select id="speech-stt-provider">
+                <option value="off">off</option>
+                <option value="local">local (whisper.cpp)</option>
+                <option value="openai">openai (whisper-1)</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label>whisper binary</label>
+              <input id="speech-stt-bin" type="text" placeholder="whisper-cli (on PATH)" spellcheck="false" />
+            </div>
+            <div class="settings-row">
+              <label>whisper model</label>
+              <input id="speech-stt-model" type="text" placeholder="<userData>/speech-models/ggml-base.en.bin" spellcheck="false" />
+            </div>
+            <div class="settings-row">
+              <label>language</label>
+              <input id="speech-stt-lang" type="text" placeholder="en (empty = auto)" spellcheck="false" />
+            </div>
+            <div class="speech-status" id="speech-stt-status"></div>
+            <h3>TTS (text-to-speech)</h3>
+            <div class="settings-row">
+              <label>Provider</label>
+              <select id="speech-tts-provider">
+                <option value="off">off</option>
+                <option value="local">local (piper)</option>
+                <option value="openai">openai (tts-1)</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label>piper binary</label>
+              <input id="speech-tts-bin" type="text" placeholder="piper (on PATH)" spellcheck="false" />
+            </div>
+            <div class="settings-row">
+              <label>piper voice model</label>
+              <input id="speech-tts-model" type="text" placeholder="<userData>/speech-models/en_US-lessac-medium.onnx" spellcheck="false" />
+            </div>
+            <div class="settings-row">
+              <label>default TTS voice</label>
+              <select id="speech-tts-default-voice">
+                <option value="">(provider default)</option>
+              </select>
+              <span class="settings-hint">Populated from the voices available to the selected provider (piper .onnx models / OpenAI voices). Characters can override this per-agent in their card.</span>
+            </div>
+            <div class="settings-row">
+              <label>voice (OpenAI, legacy)</label>
+              <input id="speech-tts-voice" type="text" placeholder="alloy — used only when no default TTS voice is set" spellcheck="false" />
+            </div>
+            <div class="settings-row">
+              <label>rate (OpenAI)</label>
+              <input id="speech-tts-rate" type="number" min="0.25" max="4" step="0.25" placeholder="1" />
+            </div>
+            <label class="settings-check">
+              <input id="speech-tts-autoread" type="checkbox" />
+              <span>Auto-read assistant replies aloud (when TTS is on)</span>
+            </label>
+            <div class="settings-row">
+              <label>OpenAI API key</label>
+              <input id="speech-openai-key" type="password" placeholder="sk-… (only for the openai providers)" spellcheck="false" />
+            </div>
+            <div class="speech-status" id="speech-tts-status"></div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="speech">Save Speech</button>
+              <span class="settings-save-status" data-status="speech"></span>
+            </div>
+          </section>
+
+          <!-- ================= UI ================= -->
+          <section class="settings-section-page" id="section-ui">
+            <h2>UI</h2>
+            <p class="settings-desc">
+              Display preferences. Thinking-display and context-meter changes
+              apply to the main window live.
+            </p>
+            <div class="settings-row">
+              <label>Thinking display</label>
+              <select id="ui-thinkingdisplay">
+                <option value="bubble">bubble — collapsible "🧠 Thinking…" bubble in the chat</option>
+                <option value="window">window — dockable "Thinking" panel (live stream)</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label>Context meter position</label>
+              <select id="ui-contextmeter">
+                <option value="top-left">top-left — small bar in the top-left of the chat</option>
+                <option value="bottom">bottom — full-width bar above the input row</option>
+              </select>
+            </div>
+            <hr class="settings-divider" />
+            <h3>Avatars</h3>
+            <div class="settings-row">
+              <label>User profile picture</label>
+              <div id="ui-useravatar-preview" class="settings-avatar-preview settings-avatar-preview-empty" title="Click to choose a user profile picture">👤</div>
+              <button id="btn-useravatar-pick" class="settings-secondary">Choose…</button>
+              <button id="btn-useravatar-clear" class="settings-secondary">Clear (back to 👤)</button>
+              <span class="settings-hint">Shown next to your chat bubbles. Empty = the default 👤 icon.</span>
+            </div>
+            <div class="settings-row">
+              <label>Default character</label>
+              <select id="ui-defaultcharacter">
+                <option value="">(first character in the store)</option>
+              </select>
+              <span class="settings-hint">The main character for NEW chats when no per-chat selection is made. Agent (character) avatars are set per character in the main window's Agents panel.</span>
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="ui">Save UI</button>
+              <span class="settings-save-status" data-status="ui"></span>
+            </div>
+          </section>
+
+          <!-- ================= Character ================= -->
+          <section class="settings-section-page" id="section-character">
+            <h2>Character</h2>
+            <p class="settings-desc">
+              The character card (chara_card_v2) that shapes the assistant's
+              persona. Use the Character panel in the main window to edit the
+              card's contents; here you choose which file is in use.
+            </p>
+            <div class="settings-row">
+              <label>Card path</label>
+              <input id="character-path" type="text" spellcheck="false" placeholder="path to a character card .json (empty = default neutral persona)" />
+              <button id="btn-character-pick" class="settings-secondary">Browse…</button>
+              <button id="btn-character-reload" class="settings-secondary">Reload</button>
+            </div>
+            <div class="settings-row">
+              <label></label>
+              <span class="settings-hint" id="character-info"></span>
+            </div>
+            <div class="settings-save-row">
+              <button class="settings-save" data-section="character">Save Character</button>
+              <span class="settings-save-status" data-status="character"></span>
+            </div>
+          </section>
+
+          <!-- ================= Setup ================= -->
+          <section class="settings-section-page" id="section-setup">
+            <h2>Setup</h2>
+            <p class="settings-desc">
+              Re-run the environment checks (mouse input, speech tooling) or
+              re-open the setup wizard in the main window.
+            </p>
+            <div class="settings-row">
+              <button id="btn-setup-rerun" class="settings-secondary">Re-run checks</button>
+            </div>
+            <div class="settings-row">
+              <button id="btn-setup-open" class="settings-secondary">Re-open setup wizard</button>
+            </div>
+            <div id="setup-report" class="setup-report"></div>
+          </section>
+
+          <!-- ================= Reset ================= -->
+          <!-- ================= Command Rules ================= -->
+          <section class="settings-section-page" id="section-rules">
+            <h2>Command Rules</h2>
+            <p class="settings-desc">
+              Terminal command rules: ALWAYS rules allow commands without prompting;
+              NEVER rules refuse commands without prompting. Default NEVER rules are
+              marked but fully editable/deletable. Changes apply immediately.
+            </p>
+
+            <h3>ALWAYS rules</h3>
+            <p class="settings-desc">Commands that run without prompting.</p>
+            <div id="rules-always-list" class="rules-list"></div>
+            <div class="settings-row">
+              <button id="btn-rule-add-always" class="settings-secondary">+ Add ALWAYS rule</button>
+            </div>
+
+            <h3>NEVER rules</h3>
+            <p class="settings-desc">Commands that are refused without prompting.</p>
+            <div id="rules-never-list" class="rules-list"></div>
+            <div class="settings-row">
+              <button id="btn-rule-add-never" class="settings-secondary">+ Add NEVER rule</button>
+            </div>
+
+            <div class="settings-save-row">
+              <span class="settings-save-status" data-status="rules"></span>
+            </div>
+          </section>
+
+          <section class="settings-section-page" id="section-reset">
+            <h2>Reset</h2>
+            <p class="settings-desc">
+              Restore the program to its brand-new-install state. This resets
+              all settings to their defaults, re-seeds the agent pool, and
+              clears the task lists. Your chats, character cards, attachments,
+              and memory are kept.
+            </p>
+            <div class="settings-row">
+              <button id="btn-reset-defaults" class="settings-danger">Reset to default settings</button>
+              <span class="settings-save-status" data-status="reset"></span>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+    <script src="settings.js"></script>
+  </body>
+</html>
