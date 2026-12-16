@@ -18,6 +18,10 @@ sillytavern source/
 .DS_Store
 Thumbs.db
 
+# Development notes & references
+plans/
+references/
+
 # Logs & temp
 *.log
 tmp/
